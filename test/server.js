@@ -19,6 +19,13 @@ http.createServer(async (req, res) => {
     users[em] = { pw: b.password, meta: b.data || {} };
     return res.end(JSON.stringify({ access_token: 'test-user:' + em, refresh_token: 'r:' + em, expires_in: 3600, user: { email: em, user_metadata: b.data || {} } }));
   }
+  if (u.pathname === '/__mockauth/auth/v1/recover') { global.__lastRecover = JSON.parse((await body(req)).toString() || '{}').email; res.setHeader('Content-Type', 'application/json'); return res.end('{}'); }
+  if (u.pathname === '/__mockauth/auth/v1/user' && req.method === 'PUT') {
+    const em = String(req.headers.authorization || '').replace(/^Bearer test-user:/, '').toLowerCase(), b = JSON.parse((await body(req)).toString() || '{}');
+    res.setHeader('Content-Type', 'application/json');
+    if (!em || !b.password) { res.statusCode = 401; return res.end(JSON.stringify({ msg: 'Invalid token' })); }
+    users[em] = Object.assign(users[em] || { meta: {} }, { pw: b.password }); return res.end(JSON.stringify({ email: em }));
+  }
   if (u.pathname.startsWith('/__mockauth/auth/v1/token')) {
     const b = JSON.parse((await body(req)).toString() || '{}'); res.setHeader('Content-Type', 'application/json');
     if (u.searchParams.get('grant_type') === 'password') {

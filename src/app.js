@@ -12,6 +12,8 @@ const page = (sub, body) => mast(sub) + `<main class="wrap">${body}</main>`;
 const loading = sub => page(sub, '<p class="muted">Loading…</p>');
 
 async function render() {
+  const fh = Auth.fromHash();
+  if (fh) { S.meChecked = false; if (fh.error) setTimeout(() => toast(fh.error + ' Ask for a new link.', 'bad', 8000), 50); else if (fh.type === 'signup') setTimeout(() => toast('Your email is confirmed. You are signed in.'), 50); }
   const r = route(), app = $('#app');
   if (r[0] === 'go' || r[0] === 'write') { app.innerHTML = studentView(r); afterStudent(); return; }
   const conf = await Auth.conf().catch(() => ({ ready: true }));
@@ -21,6 +23,7 @@ async function render() {
   try {
     if (!r.length) html = await homeView();
     else if (r[0] === 'signin') html = signinView();
+    else if (r[0] === 'newpw') html = S.me ? newPasswordView() : signinView();
     else if (r[0] === 'new') html = S.me ? newContestView() : signinView('new');
     else if (r[0] === 'c' && r[2] === 'school') html = S.me ? await adviserView(r[1]) : signinView('c/' + r[1] + '/school');
     else if (r[0] === 'c') html = await contestView(r[1]);
@@ -84,7 +87,14 @@ function signinView(next) {
 FORM.signIn = async (f, d) => { await Auth.signIn(d.email.trim(), d.pw); S.meChecked = false; go(f.dataset.next || ''); };
 FORM.signUp = async (f, d) => { const ok = await Auth.signUp(d.email.trim(), d.pw, { name: d.name }); if (!ok) { toast('Check your email to confirm your account, then sign in.', '', 8000); S.ui.signMode = 'in'; render(); return; } S.meChecked = false; go(f.dataset.next || ''); };
 ACT.signMode = () => { S.ui.signMode = S.ui.signMode === 'up' ? 'in' : 'up'; render(); };
-ACT.forgot = async () => { const e = $('input[name=email]'); if (!e.value) { toast('Type your email first.'); return; } await Auth.recover(e.value.trim()); toast('If that email has an account, a reset link is on its way.'); };
+ACT.forgot = async () => { const e = $('input[name=email]'); if (!e.value) { toast('Type your email first.'); return; } try { await Auth.recover(e.value.trim()); toast('If that email has an account, a reset link is on its way. Check spam too.', '', 8000); } catch (x) { toast(x.message, 'bad', 6000); } };
+function newPasswordView() {
+  return page('Account', `<section class="card narrow"><h1>Choose a new password</h1>
+    <p class="muted">This also changes your Meet Manager password, since the two sites share accounts.</p>
+    <form data-form="newPw">${field('New password', inp('pw', '', 'type="password" required minlength="8" autocomplete="new-password"'))}
+    <div class="row"><button class="btn primary">Save password</button></div></form></section>`);
+}
+FORM.newPw = async (f, d) => { await Auth.setPassword(d.pw); toast('Password saved.'); go(''); };
 ACT.signOut = () => { Auth.signOut(); S.meChecked = true; go(''); };
 ACT.askYes = () => { closeModal(); if (S._ask) S._ask(true); S._ask = null; };
 ACT.askNo = () => { closeModal(); if (S._ask) S._ask(false); S._ask = null; };

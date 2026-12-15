@@ -55,11 +55,24 @@ const Auth = {
     const sess = j.access_token ? j : j.session; if (sess && sess.access_token) { this.save(sess); return true; }
     return false;
   },
-  async recover(email) { const c = await this.conf(); await fetch(c.supabaseUrl + '/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + '/'), { method: 'POST', headers: { apikey: c.anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }); },
-  fromHash() {
-    const h = location.hash || ''; if (!/access_token=/.test(h)) return;
-    const q = new URLSearchParams(h.slice(1)); this.save({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: +q.get('expires_in') || 3600 });
-    history.replaceState(null, '', location.pathname + '#/');
+  async recover(email) {
+    const c = await this.conf();
+    const r = await fetch(c.supabaseUrl + '/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + '/'), { method: 'POST', headers: { apikey: c.anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+    if (!r.ok && r.status !== 429) { const j = await r.json().catch(() => ({})); throw new Error(j.msg || j.error_description || 'The reset email could not be sent.'); }
+  },
+  async setPassword(pw) {
+    const c = await this.conf(), t = await this.token(); if (!t) throw new Error('That reset link has expired. Ask for a new one.');
+    const r = await fetch(c.supabaseUrl + '/auth/v1/user', { method: 'PUT', headers: { apikey: c.anonKey, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.msg || j.error_description || 'The password could not be saved.'); }
+  },
+  fromHash() {      // links in confirmation and password-reset emails land here with #access_token=...
+    const h = location.hash || ''; if (!/access_token=|error_description=/.test(h)) return null;
+    const q = new URLSearchParams(h.replace(/^#\/?/, ''));
+    if (q.get('error_description')) { history.replaceState(null, '', location.pathname + location.search + '#/signin'); return { error: q.get('error_description') }; }
+    this.save({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: +q.get('expires_in') || 3600 });
+    const type = q.get('type');
+    history.replaceState(null, '', location.pathname + location.search + (type === 'recovery' ? '#/newpw' : '#/'));
+    return { type };
   },
   signOut() { lsSet('auth', null); S.me = null; }
 };
