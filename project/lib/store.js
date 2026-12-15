@@ -45,7 +45,7 @@ function supabaseStore() {
     files: {      // private bucket in Supabase Storage; the browser uploads and downloads with short-lived signed links
       bucket: () => process.env.CONTEST_BUCKET || 'contest-files',
       async signUpload(path, type) {
-        const r = await fetch(base() + '/storage/v1/object/upload/sign/' + this.bucket() + '/' + path, { method: 'POST', headers: headers() });
+        const r = await fetch(base() + '/storage/v1/object/upload/sign/' + this.bucket() + '/' + path, { method: 'POST', headers: headers(), body: '{}' });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.url) throw new Error('File storage is not ready (' + r.status + (j.message || j.error ? ': ' + (j.message || j.error) : '') + '). Check the private bucket named ' + this.bucket() + ' in Supabase Storage.');
         return { url: base() + '/storage/v1' + j.url, method: 'PUT', headers: { 'Content-Type': type || 'application/octet-stream', 'x-upsert': 'true' } };
