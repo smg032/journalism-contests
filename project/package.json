@@ -1,0 +1,9 @@
+{
+  "name": "journalism-contests",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Journalism contest site: registration, timed write-offs, uploads, judging and results.",
+  "engines": {
+    "node": "22.x"
+  }
+}

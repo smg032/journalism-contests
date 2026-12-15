@@ -1,0 +1,17 @@
+{
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/go",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/go/:code",
+      "destination": "/index.html"
+    }
+  ]
+}
