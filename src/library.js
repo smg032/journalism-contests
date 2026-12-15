@@ -1,6 +1,6 @@
 /* ---------- The school library, the entry station, portfolios, and pages picked from publications ---------- */
 const LIB = { data: null, bytes: {} };
-async function libData(force) { if (!LIB.data || force) LIB.data = await Api.call('libLoad', {}); return LIB.data; }
+async function libData(force) { if (!LIB.data || force) { LIB.data = await Api.call('libLoad', {}); LIB.stale = false; } return LIB.data; }
 const libKind = it => it.type === 'link' ? 'link' : /^image\//.test(it.mime || it.type || '') ? 'image' : /pdf/.test(it.mime || it.type || '') ? 'pdf' : 'file';
 const FKINDS = { student: 'Students', publication: 'Publications', general: 'Other' };
 function thumbHtml(kind, src, label, sub) {

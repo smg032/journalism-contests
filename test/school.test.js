@@ -53,6 +53,8 @@ const BASE = 'http://localhost:5180', fs = require('fs'), { execSync } = require
   ok(/Your school/.test(await a.innerText('main')), 'step 1: your school');
   await a.fill('input[name=school]', 'Austin High'); await a.fill('input[name=phone]', '512-555-0100'); await a.click('form[data-form=regSchool] button.primary'); await W(a, 600);
   ok(/Who's competing\?/.test(await a.innerText('main')) && (await a.$$('.regpick input[name=stu]')).length === 2, 'step 2 lists the students from Student Work');
+  const prof = (await api(a, 'profileLoad', {})).d.profile;
+  ok(prof && prof.school === 'Austin High', 'Save to my account (checked the first time) saved the school to the account');
   await a.check('input[name=stu][value="Jo Diaz"]'); await a.check('input[name=stu][value="Kim Lee"]'); await a.selectOption('select[name="div_Kim Lee"]', 'Beginning');
   await a.fill('input[name=newNames]', 'Lee Park'); await a.check('input[name=self]');
   await a.click('form[data-form=register] button.primary'); await W(a, 2000);
@@ -139,12 +141,20 @@ const BASE = 'http://localhost:5180', fs = require('fs'), { execSync } = require
 
   // ---- timed contests by category; your school is remembered ----
   await nav(a, 'c/' + C2.slug + '/school');
-  ok((await a.inputValue('input[name=school]')) === 'Austin High', 'the next contest fills in your school from last time');
+  ok((await a.inputValue('input[name=school]')) === '', 'a new contest\'s form starts empty');
+  await a.click('[data-act=fillFromAccount]'); await W(a, 900);
+  ok((await a.inputValue('input[name=school]')) === 'Austin High' && (await a.inputValue('input[name=phone]')) === '512-555-0100', 'Fill in from my account fills the school saved the first time');
+  ok(!(await a.isChecked('input[name=saveProfile]')), 'with something already saved, Save to my account starts unchecked');
   await a.click('form[data-form=regSchool] button.primary'); await W(a, 500); await a.check('input[name=stu][value="Jo Diaz"]'); await a.click('form[data-form=register] button.primary'); await W(a, 1800);
   const nw = (await api(a, 'contest', { c: C2.slug })).d.cats.find(x => x.name === 'News Writing').id;
   await a.goto(BASE + '/#/c/' + C2.slug + '/school/category/' + nw); await W(a, 900);
   await a.check('input[name=who][value="Jo Diaz"]'); await a.click('form[data-form=bcTimed] button'); await W(a, 1500);
   ok(/N001/.test(await a.innerText('main')), 'a timed contest takes students by category: Jo is N001');
+
+  // ---- the Account page edits what's saved ----
+  await nav(a, 'account'); ok((await a.inputValue('input[name=school]')) === 'Austin High', 'the Account page shows the saved school');
+  await a.fill('input[name=address]', '100 Main St'); await a.click('form[data-form=accountSave] button.primary'); await W(a, 900);
+  ok((await api(a, 'profileLoad', {})).d.profile.address === '100 Main St', 'and saves changes to it');
 
   // ---- on a phone ----
   await a.setViewportSize({ width: 390, height: 844 });

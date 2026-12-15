@@ -19,5 +19,5 @@ fs.writeFileSync(path.join(__dirname, 'project/lib/pdf-lib.min.js'), fs.readFile
 out('lib/store.js', R('lib/store.js'));
 out('api/index.js', R('src-server/api.js'));
 out('package.json', JSON.stringify({ name: 'journalism-contests', private: true, version: '0.1.0', description: 'Journalism contest site: registration, timed write-offs, uploads, judging and results.', engines: { node: '22.x' } }, null, 2) + '\n');
-out('vercel.json', JSON.stringify({ functions: { 'api/index.js': { maxDuration: 30 } }, rewrites: [{ source: '/go', destination: '/index.html' }, { source: '/go/:code', destination: '/index.html' }] }, null, 2) + '\n');
+out('vercel.json', JSON.stringify({ regions: ['pdx1'], functions: { 'api/index.js': { maxDuration: 30 } }, rewrites: [{ source: '/go', destination: '/index.html' }, { source: '/go/:code', destination: '/index.html' }] }, null, 2) + '\n');
 console.log('index.html ' + (html.length / 1024).toFixed(0) + 'KB');

@@ -2,7 +2,7 @@
 /* The school page is a hub of big buttons; each opens its own page, so a phone never has to scroll past everything. */
 const SSECS = { student: 'Upload by Student', category: 'Upload by Category', students: 'Students in this contest', entries: 'Entries and numbers', timed: 'Timed contests', pay: 'Invoice and payment', results: 'Results', contact: 'School contact' };
 async function adviserView(slug, sec, sub) {
-  if (!S.data.adv || S.data.advSlug !== slug || S.ui.reload) { S.data.adv = await Api.call('myContest', { c: slug }); S.data.advSlug = slug; S.ui.reload = false; S.ui.roster = null; await libData(true).catch(() => {}); }
+  if (!S.data.adv || S.data.advSlug !== slug || S.ui.reload) { const [d] = await Promise.all([Api.call('myContest', { c: slug }), libData(!LIB.data || LIB.stale).catch(() => {})]); S.data.adv = d; S.data.advSlug = slug; S.ui.reload = false; S.ui.roster = null; LIB.stale = false; }
   const A = S.data.adv, c = A.contest, reg = A.reg, base = `#/c/${esc(c.slug)}/school`;
   const hostLink = A.host ? ` · <a href="#/host/${esc(c.slug)}">Manager view</a>` : '';
   if (!reg) return registerView(A, hostLink);
@@ -12,7 +12,7 @@ async function adviserView(slug, sec, sub) {
   const crumb = `<a href="#/schools">School</a> · <a href="#/schools/contests">Contest Entries</a> · <a href="${base}">${esc(c.name)}</a>${hostLink}`;
   if (sec && SSECS[sec]) {
     const body = sec === 'student' ? (sub ? byStudentPage(A, sub) : byStudentList(A)) : sec === 'category' ? (sub ? byCategoryPage(A, sub) : byCategoryList(A)) : sec === 'students' ? studentsPanel(A) : sec === 'entries' ? entriesPage(A) : sec === 'timed' ? timedPanel(A)
-      : sec === 'pay' ? payPanel(A) : sec === 'results' ? (A.results ? resultsPanel(A) : '<p class="muted">Results aren\'t posted yet.</p>') : `<form data-form="saveSchool">${schoolFields(reg, c)}<button class="btn">Save</button></form>`;
+      : sec === 'pay' ? payPanel(A) : sec === 'results' ? (A.results ? resultsPanel(A) : '<p class="muted">Results aren\'t posted yet.</p>') : `<form data-form="saveSchool"><div class="row end"><button type="button" class="btn small" data-act="fillFromAccount">Fill in from my account</button></div>${schoolFields(reg, c)}<label class="check"><input type="checkbox" name="saveProfile"> Also save this to my account</label><div class="row"><button class="btn">Save</button></div></form>`;
     return page(crumb, `${sub ? '' : `<p class="back"><a href="${base}">‹ ${esc(c.name)}</a></p>`}<section class="card" id="${sec}"><h1>${SSECS[sec]}</h1>${sec === 'student' || sec === 'category' ? modeSwitch(base, sec) : ''}${body}</section>`);
   }
   const inv = reg.invoice || {}, pay = (reg.pay || {}).status || 'unpaid', studs = contestStudents(A);
@@ -37,8 +37,11 @@ function registerView(A, hostLink) {
   if (!L.regOpen(c, Api.now())) return page(esc(c.name), `<section class="card"><h1>${esc(c.name)}</h1><p>Registration closed on ${esc(L.niceDate(c.dates.regDeadline))}.</p></section>`);
   const bar = `<ol class="wsteps"><li class="${step === 1 ? 'on' : 'past'}"><span>1</span>Your school</li><li class="${step === 2 ? 'on' : ''}"><span>2</span>Students</li><li><span>3</span>Entries</li></ol>`;
   const crumb = `<a href="#/schools/contests">Contest Entries</a> · <a href="#/c/${esc(c.slug)}">${esc(c.name)}</a>${hostLink}`;
-  if (step === 1) return page(crumb, `<form class="card" data-form="regSchool"><h1>Enter ${esc(c.name)}</h1>${bar}<h2>Your school</h2>${prof.school ? '<p class="muted">Filled in from your last contest. Change anything that\'s different.</p>' : ''}
-    ${schoolFields(Object.assign({ email: A.me.email, adviser: A.me.name }, prof, S.ui.regDraft || {}), c)}<button class="btn primary">Next: students</button></form>`);
+  if (step === 1) return page(crumb, `<form class="card" data-form="regSchool"><h1>Enter ${esc(c.name)}</h1>${bar}<div class="row"><h2 class="grow">Your school</h2><button type="button" class="btn" data-act="fillFromAccount">Fill in from my account</button></div>
+    ${prof.school ? `<p class="muted small">Your account has ${esc(prof.school)} saved.</p>` : '<p class="muted small">Nothing saved to your account yet. Fill this in once and save it, and next time it\'s one click.</p>'}
+    ${schoolFields(S.ui.regDraft ? regDraftAsReg(S.ui.regDraft) : { email: A.me.email, adviser: A.me.name }, c)}
+    <label class="check"><input type="checkbox" name="saveProfile"${prof.school ? '' : ' checked'}> Save this to my account${prof.school ? ' (replaces what\'s saved)' : ''}</label>
+    <button class="btn primary">Next: students</button></form>`);
   const studs = (LIB.data ? LIB.data.folders.filter(f => f.kind === 'student') : []), divs = c.divisions || [], self = A.me.name || 'Your work', pick = S.ui.regPick || {};
   return page(crumb, `<form class="card" data-form="register"><h1>Enter ${esc(c.name)}</h1>${bar}<h2>Who's competing?</h2>
     <p class="muted">Check the students from Student Work who will compete, or add new ones. You'll choose their contests and work next, by student or by category.</p>
@@ -47,7 +50,19 @@ function registerView(A, hostLink) {
     <label class="check"><input type="checkbox" name="self"> Your own work too (${esc(self)})${divs.some(d => /faculty|adviser|teacher/i.test(d)) ? ', in the faculty division' : ''}</label>
     <div class="wnav"><button type="button" class="btn" data-act="regBack">Back</button><button class="btn primary">Register</button></div></form>`);
 }
-FORM.regSchool = (f, d) => { S.ui.regDraft = d; S.ui.regStep = 2; S.ui.regSlug = S.data.adv.contest.slug; render(); window.scrollTo(0, 0); };
+const regDraftAsReg = d => ({ school: d.school, conf: d.conf, adviser: d.adviser, email: d.email, phone: d.phone, address: d.address, bill: { name: d.billName, email: d.billEmail, phone: d.billPhone } });
+FORM.regSchool = async (f, d) => {
+  if (d.saveProfile) { const pr = await Api.call('profileSave', { profile: schoolData(d) }); if (LIB.data) LIB.data.profile = pr; toast('Saved to your account.'); }
+  S.ui.regDraft = d; S.ui.regStep = 2; S.ui.regSlug = S.data.adv.contest.slug; render(); window.scrollTo(0, 0);
+};
+/* Fills a school form from the account: saved school details, plus your name and email. */
+async function fillSchoolForm(f) {
+  const r = await Api.call('profileLoad', {}), p = r.profile || {}, b = p.bill || {}, set = (n, v) => { const el = f.querySelector(`[name="${n}"]`); if (el && v != null && v !== '') { if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v)); el.value = v; } };
+  set('adviser', p.adviser || r.name); set('email', p.email || r.email);
+  for (const k of ['school', 'conf', 'phone', 'address']) set(k, p[k]); set('billName', b.name); set('billEmail', b.email); set('billPhone', b.phone);
+  toast(p.school ? 'Filled in from your account.' : 'Your account has no school saved yet, so only your name and email were filled in.', p.school ? '' : 'bad', 6000);
+}
+ACT.fillFromAccount = el => fillSchoolForm(el.closest('form'));
 ACT.regBack = () => { S.ui.regStep = 1; render(); };
 FORM.register = async (f, d) => {
   const A = S.data.adv, c = A.contest, divs = c.divisions || [], students = [];
@@ -61,7 +76,7 @@ FORM.register = async (f, d) => {
 };
 function schoolFields(r, c) {
   const b = r.bill || {};
-  return `<div class="grid2">${field('School', inp('school', r.school, 'required'))}${field('Conference', `<select name="conf">${opt('', 'Pick one', r.conf)}${c.conferences.map(x => opt(x, x, r.conf)).join('')}</select>`)}
+  return `<div class="grid2">${field('School', inp('school', r.school, 'required'))}${field('Conference', `<select name="conf">${opt('', 'Pick one', r.conf)}${[...new Set(((c && c.conferences) || L.CONFERENCES).concat(r.conf && !((c && c.conferences) || L.CONFERENCES).includes(r.conf) ? [r.conf] : []))].map(x => opt(x, x, r.conf)).join('')}</select>`)}
     ${field('Adviser', inp('adviser', r.adviser, 'required'))}${field('Adviser email', inp('email', r.email, 'type="email" required'))}
     ${field('Adviser cell phone', inp('phone', r.phone, 'type="tel"'))}${field('School address', inp('address', r.address))}</div>
     <h3>Billing contact</h3><div class="grid3">${field('Name', inp('billName', b.name))}${field('Email', inp('billEmail', b.email, 'type="email"'))}${field('Phone', inp('billPhone', b.phone, 'type="tel"'))}</div>`;
@@ -103,7 +118,7 @@ ACT.rowAdd = el => {
 };
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-add]')) { e.preventDefault(); ACT.rowAdd(e.target.closest('.rrow').querySelector('[data-act]')); } });
 FORM.saveRoster = async f => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: { roster: rosterFrom(f) } }); S.ui.reload = true; toast('Students saved.'); render(); };
-FORM.saveSchool = async (f, d) => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: schoolData(d) }); S.ui.reload = true; toast('Saved.'); render(); };
+FORM.saveSchool = async (f, d) => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: schoolData(d), saveProfile: !!d.saveProfile }); S.ui.reload = true; toast(d.saveProfile ? 'Saved here and to your account.' : 'Saved.'); render(); };
 
 function payPanel(A) {
   const c = A.contest, reg = A.reg, pay = reg.pay || {};

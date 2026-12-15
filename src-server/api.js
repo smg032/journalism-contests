@@ -38,8 +38,13 @@ module.exports = async (req, res) => {
   const ctx = { req, ip: String(req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || 'x').split(',')[0].trim() };
   try {
     const fn = API[action]; if (!fn) throw new Error('Unknown action.');
-    if (p && p.c) { const rec = await contestRec(p.c); if (rec && rec.draft && !(await isHost(p, ctx, rec))) throw new Error('This contest isn\'t published yet.'); }      // drafts: managers and site managers only
-    const data = await fn(p || {}, ctx);
+    const data = await RQ.run({ ns: new Map(), cols: new Map(), docs: new Map() }, async () => {
+      if (p && p.c) {      // a contest's records load once, alongside the sign-in check, then everything below reads from memory
+        const [rec] = await Promise.all([contestRec(p.c), p.jwt ? me(p, ctx) : null]);
+        if (rec) { await rows(NS(rec.id)); if (rec.draft && !(await isHost(p, ctx, rec))) throw new Error('This contest isn\'t published yet.'); }      // drafts: managers and site managers only
+      }
+      return fn(p || {}, ctx);
+    });
     send(200, { ok: true, data, now: clock() });
   } catch (e) { send(200, { ok: false, error: dbError(e) }); }
 };
@@ -52,7 +57,9 @@ function dbError(e) {
 async function health() {
   const out = { ok: true, keySet: !!(process.env.MOCK_STORE || process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY), db: false, files: false };
   const why = e => clip(String((e && e.message) || e).replace(/sb_secret_\S+|eyJ[\w.-]+/g, '[key]'), 160);
-  try { await db().all(CL); out.db = true; } catch (e) { out.dbError = why(e); }
+  try { const t = Date.now(); await db().all(CL); out.db = true; out.dbMs = Date.now() - t; } catch (e) { out.dbError = why(e); }
+  try { await Promise.all([db().one(CL, 'site', 'main'), db().colOf(CL, 'contests'), db().configs(), db().scan(['regs', 'judges'], { owner: '>owner', email: '>email', co: 'coAdvisers', status: '>status' })]); out.queries = true; } catch (e) { out.queries = false; out.queriesError = why(e); }
+  out.region = process.env.VERCEL_REGION || '';
   try { await db().files.signUpload('_health/check.txt'); out.files = true; } catch (e) { out.filesError = why(e); }
   try { const b = await db().files.probeBatch(); out.judgeFiles = b === true; if (b !== true) out.judgeFilesError = why(b); } catch (e) { out.judgeFiles = false; out.judgeFilesError = why(e); }
   out.email = !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
@@ -62,19 +69,52 @@ async function health() {
 function readJson(req) { return new Promise((ok, bad) => { let s = ''; req.on('data', c => { s += c; if (s.length > 5e6) bad(new Error('too big')); }); req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch (e) { bad(e); } }); req.on('error', bad); }); }
 
 /* ---------- storage ---------- */
-async function rows(ns) { return db().all(ns); }
-async function col(ns, c) { const m = {}; for (const r of await rows(ns)) if (r.col === c && !r.deleted && r.data) m[r.id] = r.data; return m; }
-async function doc(ns, c, id) { const r = (await rows(ns)).find(x => x.col === c && x.id === id); return r && !r.deleted ? r.data : null; }
-async function put(ns, c, id, data) { await db().upsert([{ meet: ns, col: c, id, data, deleted: false, updated_at: clock() }]); }
-async function drop(ns, c, id) { await db().upsert([{ meet: ns, col: c, id, data: null, deleted: true, updated_at: clock() }]); }
+/* One click is one request. Within it, each set of records is read from the database once and kept here;
+   every reader gets its own copy, and a write clears what it touched. Nothing is kept between requests. */
+const { AsyncLocalStorage } = require('async_hooks'), RQ = new AsyncLocalStorage();
+const rq = () => RQ.getStore();
+const copy = x => x == null ? x : structuredClone(x);
+async function rows(ns) {
+  const c = rq(); if (!c) return db().all(ns);
+  if (!c.ns.has(ns)) c.ns.set(ns, db().all(ns));
+  return copy(await c.ns.get(ns));
+}
+async function col(ns, cn) {
+  const c = rq(), live = list => { const m = {}; for (const r of list) if (r.col === cn && !r.deleted && r.data) m[r.id] = copy(r.data); return m; };
+  if (!c) return live(await db().all(ns));
+  if (c.ns.has(ns)) return live(await c.ns.get(ns));
+  const k = ns + '\u0000' + cn; if (!c.cols.has(k)) c.cols.set(k, db().colOf(ns, cn));
+  return live(await c.cols.get(k));
+}
+async function doc(ns, cn, id) {
+  const c = rq(), pick = r => r && !r.deleted ? copy(r.data) : null;
+  if (c && c.ns.has(ns)) return pick((await c.ns.get(ns)).find(x => x.col === cn && x.id === id));
+  const ck = ns + '\u0000' + cn; if (c && c.cols.has(ck)) return pick((await c.cols.get(ck)).find(x => x.id === id));
+  if (!c) return pick(await db().one(ns, cn, id));
+  const k = ck + '\u0000' + id; if (!c.docs.has(k)) c.docs.set(k, db().one(ns, cn, id));
+  return pick(await c.docs.get(k));
+}
+function forget(ns) { const c = rq(); if (!c) return; c.ns.delete(ns); for (const m of [c.cols, c.docs]) for (const k of [...m.keys()]) if (k.startsWith(ns + '\u0000')) m.delete(k); }
+async function put(ns, c, id, data) { forget(ns); await db().upsert([{ meet: ns, col: c, id, data, deleted: false, updated_at: clock() }]); forget(ns); }
+async function drop(ns, c, id) { forget(ns); await db().upsert([{ meet: ns, col: c, id, data: null, deleted: true, updated_at: clock() }]); forget(ns); }
 async function throttle(key, max, secs) { if (!(await db().bump(key, max, secs))) throw new Error('Too many tries. Wait a few minutes and try again.'); }
 const NS = id => 'c:' + id;
 
 /* ---------- people ---------- */
+/* Who's signed in: asking Supabase takes a trip, so a confirmed sign-in is remembered for a few minutes (never past the token's own expiry). */
+const WHO = new Map();
+function jwtExp(t) { try { return JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString()).exp * 1000 || 0; } catch (e) { return 0; } }
+async function authUser(jwt) {
+  const now = Date.now(), hit = WHO.get(jwt); if (hit && hit.until > now) return hit.u;
+  const u = await db().authUser(jwt); if (!u) { WHO.delete(jwt); return null; }
+  const exp = jwtExp(jwt); WHO.set(jwt, { u, until: Math.min(now + 5 * 60 * 1000, exp ? exp - 5000 : now + 60 * 1000) });
+  if (WHO.size > 2000) for (const [k, v] of WHO) if (v.until <= now || WHO.size > 1500) WHO.delete(k);
+  return u;
+}
 async function me(p, ctx) {
   if (ctx.me !== undefined) return ctx.me;
   ctx.me = null; if (!p.jwt) return null;
-  const u = await db().authUser(p.jwt), email = lc(u && u.email);
+  const u = await authUser(p.jwt), email = lc(u && u.email);
   if (email) ctx.me = { email, name: String(((u && u.user_metadata) || {}).name || '').slice(0, 120) };
   return ctx.me;
 }
@@ -195,18 +235,18 @@ const API = {
     const m = await me(p, ctx); if (!m) return null;
     const all = await col(CL, 'contests'), admin = await isSiteMgr(p, ctx), owner = siteAdmins().includes(m.email), host = await canHost(p, ctx);
     const hosting = Object.values(all).filter(r => admin || hostsOf(r).includes(m.email)).map(r => ({ id: r.id, slug: r.slug, name: r.name, draft: !!r.draft, test: !!r.test }));
-    const entered = [], judging = [];
-    await Promise.all(Object.values(all).map(async r => {
-      const all2 = await rows(NS(r.id)), live = c => all2.filter(x => x.col === c && !x.deleted && x.data).map(x => x.data), regs = live('regs'), js = live('judges');
-      if (regs.some(x => ownsReg(x, m.email))) entered.push({ id: r.id, slug: r.slug, name: r.name, test: !!r.test });
-      const j = js.find(x => x.email === m.email); if (j) judging.push({ id: r.id, slug: r.slug, name: r.name, status: j.status, test: !!r.test });
-    }));
+    const entered = [], judging = [], byId = Object.fromEntries(Object.values(all).map(r => [r.id, r]));
+    for (const x of await db().scan(['regs', 'judges'], { owner: '>owner', email: '>email', co: 'coAdvisers', status: '>status' })) {
+      const r = byId[String(x.meet).slice(2)]; if (!r) continue;
+      if (x.col === 'regs' && ownsReg({ owner: x.owner, email: x.email, coAdvisers: x.co || [] }, m.email) && !entered.some(e => e.id === r.id)) entered.push({ id: r.id, slug: r.slug, name: r.name, test: !!r.test });
+      if (x.col === 'judges' && lc(x.email) === m.email && !judging.some(e => e.id === r.id)) judging.push({ id: r.id, slug: r.slug, name: r.name, status: x.status, test: !!r.test });
+    }
     const by = (a, b) => a.name.localeCompare(b.name);
     return { email: m.email, name: m.name, admin, owner, canHost: host, hosting: hosting.sort(by), entered: entered.sort(by), judging: judging.sort(by) };
   },
   async contests() {
-    const all = await col(CL, 'contests'), out = [];
-    for (const r of Object.values(all)) { if (r.test || r.hidden || r.draft) continue; const c = await doc(NS(r.id), 'config', 'main'); if (c) out.push(publicContest(r, c)); }
+    const all = await col(CL, 'contests'), out = [], cfgs = {}; for (const x of await db().configs()) cfgs[String(x.meet).slice(2)] = x.data;
+    for (const r of Object.values(all)) { if (r.test || r.hidden || r.draft) continue; const c = cfgs[r.id]; if (c) out.push(publicContest(r, c)); }
     return out.sort((a, b) => String(a.dates.windowStart).localeCompare(String(b.dates.windowStart)));
   },
   async contest(p) { const rec = await needContest(p); return Object.assign(publicContest(rec, await config(rec)), { released: !!(await judgingDoc(rec)).released, draft: !!rec.draft }); },
@@ -288,10 +328,13 @@ const API = {
   },
   async saveReg(p, ctx) {
     const rec = await needContest(p), m = await needMe(p, ctx);
-    const cur = await myReg(p, ctx, rec), out = await saveReg(rec, p.reg, cur, false, m.email), x = p.reg || {};
-    if (x.school) await put(LIBNS(m.email), 'profile', 'main', { school: out.school, conf: out.conf, adviser: out.adviser, email: out.email, phone: out.phone, address: out.address, bill: out.bill, at: clock() });
+    const cur = await myReg(p, ctx, rec), out = await saveReg(rec, p.reg, cur, false, m.email);
+    if (p.saveProfile) await put(LIBNS(m.email), 'profile', 'main', profileOf(out));
     return out;
   },
+  /* School details saved to your account, to fill in any contest's form */
+  async profileLoad(p, ctx) { const m = await needMe(p, ctx); return { profile: await doc(LIBNS(m.email), 'profile', 'main'), name: m.name, email: m.email }; },
+  async profileSave(p, ctx) { const m = await needMe(p, ctx), x = p.profile || {}; if (!clip(x.school, 120).trim()) throw new Error('Add your school\'s name.'); const pr = profileOf(x); await put(LIBNS(m.email), 'profile', 'main', pr); return pr; },
   async startSession(p, ctx) {
     const rec = await needContest(p), cfg = await config(rec), reg = await myReg(p, ctx, rec), now = clock();
     if (!reg) throw new Error('Register your school first.');
@@ -545,6 +588,7 @@ async function saveReg(rec, input, cur, asHost, email) {
   const work = {}; for (const w of Object.values(await workAll(rec))) if (w.reg === reg.id) work[w.row] = w;
   return Object.assign(regView(cfg, reg, work), { fresh });
 }
+const profileOf = x => ({ school: clip(x.school, 120), conf: clip(x.conf, 40), adviser: clip(x.adviser, 120), email: lc(x.email), phone: clip(x.phone, 40), address: clip(x.address, 300), bill: { name: clip((x.bill || {}).name, 120), email: lc((x.bill || {}).email), phone: clip((x.bill || {}).phone, 40) }, at: clock() });
 /* The students a school is bringing to a contest: name, division, and whether it's the adviser's own work. */
 function studentsClean(cfg, list) {
   const divs = cfg.divisions || [], seen = new Set();

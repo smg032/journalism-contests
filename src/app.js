@@ -3,7 +3,7 @@ const ACT = {}, CHG = {}, FORM = {};
 function route() { const h = (location.hash || '#/').replace(/^#\/?/, ''); return h.split('/').filter(Boolean).map(decodeURIComponent); }
 function go(path) { if (location.hash !== '#/' + path) location.hash = '#/' + path; else render(); }
 
-const NAV = [['manage', 'Manage'], ['schools', 'School'], ['judging', 'Judging']];
+const NAV = [['manage', 'Manage'], ['schools', 'School'], ['judging', 'Judging'], ['account', 'Account']];
 function mast(sub) {
   const me = S.me, cur = route()[0], links = (me && me.admin ? [['site', 'Site']] : []).concat(NAV).map(([k, l]) => `<a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${l}</a>`).join('');
   return `<header class="mast"><div class="mi"><a class="brand" href="#/">${esc(S.site)}</a>
@@ -15,8 +15,12 @@ const INP = {};
 const page = (sub, body) => mast(sub) + `<main class="wrap">${body}</main>`;
 const loading = sub => page(sub, '<p class="muted">Loading…</p>');
 
-let renderTok = 0;
-async function render() {
+let renderTok = 0, loadT = 0;
+/* A thin bar across the top whenever a page takes more than a moment, so a click never looks ignored. */
+function loadingOn() { clearTimeout(loadT); loadT = setTimeout(() => document.body.classList.add('loading'), 120); }
+function loadingOff() { clearTimeout(loadT); document.body.classList.remove('loading'); }
+async function render() { loadingOn(); try { await render1(); } finally { loadingOff(); } }
+async function render1() {
   const fh = Auth.fromHash();
   if (fh) { S.meChecked = false; if (fh.error) setTimeout(() => toast(fh.error + ' Ask for a new link.', 'bad', 8000), 50); else if (fh.type === 'signup') setTimeout(() => toast('Your email is confirmed. You are signed in.'), 50); }
   const r = route(), app = $('#app'), tok = ++renderTok;      // a newer render wins if two overlap
@@ -31,6 +35,7 @@ async function render() {
     if (!r.length) html = await homeView();
     else if (r[0] === 'signin') html = signinView(ROLES[r[1]] ? ROLES[r[1]].next : '', r[1]);
     else if (r[0] === 'site') html = S.me ? await siteView() : signinView('site', 'site');
+    else if (r[0] === 'account') html = S.me ? await accountView() : signinView('account');
     else if (r[0] === 'manage') html = S.me ? manageView() : signinView('manage', 'manager');
     else if (r[0] === 'schools') html = S.me ? await schoolsView(r[1] || '', r[2] || '') : signinView('schools', 'school');
     else if (r[0] === 'judging') html = S.me ? await judgingView() : signinView('judging', 'judge');
@@ -82,6 +87,15 @@ async function homeView() {
     <section><h2>Open contests</h2>${list.length ? `<div class="cgrid">${list.map(c => ccard(c)).join('')}</div>` : '<p class="muted">No contests are listed yet.</p>'}</section>
     ${me && me.admin ? '' : `<footer class="sitefoot"><a href="#/signin/site">Site manager sign-in</a></footer>`}`);
 }
+/* Your account: the school details that fill in any contest's form. */
+async function accountView() {
+  const r = await Api.call('profileLoad', {}), p = r.profile || {};
+  return page('Account', `<section class="card"><h1>Your account</h1><p>${esc(r.name || '')} <span class="muted">${esc(r.email)}</span></p>
+    <p class="muted">One account can manage contests, enter a school and judge. <button class="link" data-act="signOut">Sign out</button></p></section>
+    <form class="card" data-form="accountSave"><h2>Your school</h2><p class="muted">Saved here, it fills in any contest's school form with one click.</p>
+    ${schoolFields(p.school ? p : { adviser: r.name, email: r.email }, null)}<button class="btn primary">Save to my account</button>${p.at ? ` <span class="muted small">Last saved ${esc(new Date(p.at).toLocaleDateString())}</span>` : ''}</form>`);
+}
+FORM.accountSave = async (f, d) => { const pr = await Api.call('profileSave', { profile: schoolData(d) }); if (LIB.data) LIB.data.profile = pr; toast('Saved to your account.'); render(); };
 /* Contest managers: every contest you run, and a way to start one. */
 function manageView() {
   const me = S.me, list = me.hosting || [];
@@ -175,7 +189,8 @@ FORM.newContest = async (f, d) => { const r = await Api.call('createContest', d)
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = ACT[el.dataset.act]; if (!fn) return; e.preventDefault();
-  try { await fn(el, e); } catch (err) { toast(err.message, 'bad', 7000); }
+  const t = setTimeout(() => { if (document.contains(el)) el.classList.add('busy'); }, 120);      // a slow action shows on the button it came from
+  try { await fn(el, e); } catch (err) { toast(err.message, 'bad', 7000); } finally { clearTimeout(t); el.classList.remove('busy'); }
 });
 document.addEventListener('change', async e => {
   const el = e.target.closest('[data-chg]'); if (!el) return; const fn = CHG[el.dataset.chg]; if (!fn) return;
@@ -186,9 +201,9 @@ document.addEventListener('input', e => { const el = e.target.closest('[data-inp
 document.addEventListener('submit', async e => {
   const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
   const fn = FORM[f.dataset.form]; if (!fn) return;
-  const b = f.querySelector('button.primary, button:not([type])'); if (b) b.disabled = true;
+  const b = f.querySelector('button.primary, button:not([type])'); if (b) { b.disabled = true; b.classList.add('busy'); }
   try { await fn(f, formData(f)); } catch (err) { toast(err.message, 'bad', 7000); }
-  finally { if (b && document.contains(b)) b.disabled = false; }
+  finally { if (b && document.contains(b)) { b.disabled = false; b.classList.remove('busy'); } }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) ACT.askNo(); });
 window.addEventListener('hashchange', () => { S.ui.page = null; S.data.jc = null; S.ui.reload = true; if (['', 'manage', 'schools', 'judging', 'site'].includes(route()[0] || '') && !route()[1]) S.meChecked = false; render(); });

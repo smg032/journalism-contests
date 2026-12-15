@@ -182,6 +182,12 @@ details.card>summary{cursor:pointer;list-style:none}details.card>summary::-webki
 .draftbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--warn-soft)}.livebar{margin:0 0 10px}
 .btn.big{font-size:1.1rem;padding:12px 22px}.tag.draft{background:var(--warn-soft);color:var(--warn)}
 .draftbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--warn-soft)}.livebar{margin:0 0 10px}
+/* feedback while something loads */
+body.loading::before{content:'';position:fixed;top:0;left:0;height:3px;width:40%;background:var(--accent);z-index:100;animation:loadbar 1s ease-in-out infinite}
+@keyframes loadbar{0%{left:-40%}100%{left:100%}}
+body.loading main{opacity:.65;transition:opacity .15s}
+.busy{position:relative;opacity:.7;pointer-events:none}.busy::after{content:'';display:inline-block;width:.9em;height:.9em;margin-left:6px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px}
+@keyframes spin{to{transform:rotate(360deg)}}
 
 </style>
 </head>
@@ -817,7 +823,7 @@ const ACT = {}, CHG = {}, FORM = {};
 function route() { const h = (location.hash || '#/').replace(/^#\/?/, ''); return h.split('/').filter(Boolean).map(decodeURIComponent); }
 function go(path) { if (location.hash !== '#/' + path) location.hash = '#/' + path; else render(); }
 
-const NAV = [['manage', 'Manage'], ['schools', 'School'], ['judging', 'Judging']];
+const NAV = [['manage', 'Manage'], ['schools', 'School'], ['judging', 'Judging'], ['account', 'Account']];
 function mast(sub) {
   const me = S.me, cur = route()[0], links = (me && me.admin ? [['site', 'Site']] : []).concat(NAV).map(([k, l]) => `<a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${l}</a>`).join('');
   return `<header class="mast"><div class="mi"><a class="brand" href="#/">${esc(S.site)}</a>
@@ -829,8 +835,12 @@ const INP = {};
 const page = (sub, body) => mast(sub) + `<main class="wrap">${body}</main>`;
 const loading = sub => page(sub, '<p class="muted">Loading…</p>');
 
-let renderTok = 0;
-async function render() {
+let renderTok = 0, loadT = 0;
+/* A thin bar across the top whenever a page takes more than a moment, so a click never looks ignored. */
+function loadingOn() { clearTimeout(loadT); loadT = setTimeout(() => document.body.classList.add('loading'), 120); }
+function loadingOff() { clearTimeout(loadT); document.body.classList.remove('loading'); }
+async function render() { loadingOn(); try { await render1(); } finally { loadingOff(); } }
+async function render1() {
   const fh = Auth.fromHash();
   if (fh) { S.meChecked = false; if (fh.error) setTimeout(() => toast(fh.error + ' Ask for a new link.', 'bad', 8000), 50); else if (fh.type === 'signup') setTimeout(() => toast('Your email is confirmed. You are signed in.'), 50); }
   const r = route(), app = $('#app'), tok = ++renderTok;      // a newer render wins if two overlap
@@ -845,6 +855,7 @@ async function render() {
     if (!r.length) html = await homeView();
     else if (r[0] === 'signin') html = signinView(ROLES[r[1]] ? ROLES[r[1]].next : '', r[1]);
     else if (r[0] === 'site') html = S.me ? await siteView() : signinView('site', 'site');
+    else if (r[0] === 'account') html = S.me ? await accountView() : signinView('account');
     else if (r[0] === 'manage') html = S.me ? manageView() : signinView('manage', 'manager');
     else if (r[0] === 'schools') html = S.me ? await schoolsView(r[1] || '', r[2] || '') : signinView('schools', 'school');
     else if (r[0] === 'judging') html = S.me ? await judgingView() : signinView('judging', 'judge');
@@ -896,6 +907,15 @@ async function homeView() {
     <section><h2>Open contests</h2>${list.length ? `<div class="cgrid">${list.map(c => ccard(c)).join('')}</div>` : '<p class="muted">No contests are listed yet.</p>'}</section>
     ${me && me.admin ? '' : `<footer class="sitefoot"><a href="#/signin/site">Site manager sign-in</a></footer>`}`);
 }
+/* Your account: the school details that fill in any contest's form. */
+async function accountView() {
+  const r = await Api.call('profileLoad', {}), p = r.profile || {};
+  return page('Account', `<section class="card"><h1>Your account</h1><p>${esc(r.name || '')} <span class="muted">${esc(r.email)}</span></p>
+    <p class="muted">One account can manage contests, enter a school and judge. <button class="link" data-act="signOut">Sign out</button></p></section>
+    <form class="card" data-form="accountSave"><h2>Your school</h2><p class="muted">Saved here, it fills in any contest's school form with one click.</p>
+    ${schoolFields(p.school ? p : { adviser: r.name, email: r.email }, null)}<button class="btn primary">Save to my account</button>${p.at ? ` <span class="muted small">Last saved ${esc(new Date(p.at).toLocaleDateString())}</span>` : ''}</form>`);
+}
+FORM.accountSave = async (f, d) => { const pr = await Api.call('profileSave', { profile: schoolData(d) }); if (LIB.data) LIB.data.profile = pr; toast('Saved to your account.'); render(); };
 /* Contest managers: every contest you run, and a way to start one. */
 function manageView() {
   const me = S.me, list = me.hosting || [];
@@ -989,7 +1009,8 @@ FORM.newContest = async (f, d) => { const r = await Api.call('createContest', d)
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = ACT[el.dataset.act]; if (!fn) return; e.preventDefault();
-  try { await fn(el, e); } catch (err) { toast(err.message, 'bad', 7000); }
+  const t = setTimeout(() => { if (document.contains(el)) el.classList.add('busy'); }, 120);      // a slow action shows on the button it came from
+  try { await fn(el, e); } catch (err) { toast(err.message, 'bad', 7000); } finally { clearTimeout(t); el.classList.remove('busy'); }
 });
 document.addEventListener('change', async e => {
   const el = e.target.closest('[data-chg]'); if (!el) return; const fn = CHG[el.dataset.chg]; if (!fn) return;
@@ -1000,9 +1021,9 @@ document.addEventListener('input', e => { const el = e.target.closest('[data-inp
 document.addEventListener('submit', async e => {
   const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
   const fn = FORM[f.dataset.form]; if (!fn) return;
-  const b = f.querySelector('button.primary, button:not([type])'); if (b) b.disabled = true;
+  const b = f.querySelector('button.primary, button:not([type])'); if (b) { b.disabled = true; b.classList.add('busy'); }
   try { await fn(f, formData(f)); } catch (err) { toast(err.message, 'bad', 7000); }
-  finally { if (b && document.contains(b)) b.disabled = false; }
+  finally { if (b && document.contains(b)) { b.disabled = false; b.classList.remove('busy'); } }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) ACT.askNo(); });
 window.addEventListener('hashchange', () => { S.ui.page = null; S.data.jc = null; S.ui.reload = true; if (['', 'manage', 'schools', 'judging', 'site'].includes(route()[0] || '') && !route()[1]) S.meChecked = false; render(); });
@@ -1439,7 +1460,7 @@ ACT.certPrint = async el => {
 /* The school page is a hub of big buttons; each opens its own page, so a phone never has to scroll past everything. */
 const SSECS = { student: 'Upload by Student', category: 'Upload by Category', students: 'Students in this contest', entries: 'Entries and numbers', timed: 'Timed contests', pay: 'Invoice and payment', results: 'Results', contact: 'School contact' };
 async function adviserView(slug, sec, sub) {
-  if (!S.data.adv || S.data.advSlug !== slug || S.ui.reload) { S.data.adv = await Api.call('myContest', { c: slug }); S.data.advSlug = slug; S.ui.reload = false; S.ui.roster = null; await libData(true).catch(() => {}); }
+  if (!S.data.adv || S.data.advSlug !== slug || S.ui.reload) { const [d] = await Promise.all([Api.call('myContest', { c: slug }), libData(!LIB.data || LIB.stale).catch(() => {})]); S.data.adv = d; S.data.advSlug = slug; S.ui.reload = false; S.ui.roster = null; LIB.stale = false; }
   const A = S.data.adv, c = A.contest, reg = A.reg, base = `#/c/${esc(c.slug)}/school`;
   const hostLink = A.host ? ` · <a href="#/host/${esc(c.slug)}">Manager view</a>` : '';
   if (!reg) return registerView(A, hostLink);
@@ -1449,7 +1470,7 @@ async function adviserView(slug, sec, sub) {
   const crumb = `<a href="#/schools">School</a> · <a href="#/schools/contests">Contest Entries</a> · <a href="${base}">${esc(c.name)}</a>${hostLink}`;
   if (sec && SSECS[sec]) {
     const body = sec === 'student' ? (sub ? byStudentPage(A, sub) : byStudentList(A)) : sec === 'category' ? (sub ? byCategoryPage(A, sub) : byCategoryList(A)) : sec === 'students' ? studentsPanel(A) : sec === 'entries' ? entriesPage(A) : sec === 'timed' ? timedPanel(A)
-      : sec === 'pay' ? payPanel(A) : sec === 'results' ? (A.results ? resultsPanel(A) : '<p class="muted">Results aren\'t posted yet.</p>') : `<form data-form="saveSchool">${schoolFields(reg, c)}<button class="btn">Save</button></form>`;
+      : sec === 'pay' ? payPanel(A) : sec === 'results' ? (A.results ? resultsPanel(A) : '<p class="muted">Results aren\'t posted yet.</p>') : `<form data-form="saveSchool"><div class="row end"><button type="button" class="btn small" data-act="fillFromAccount">Fill in from my account</button></div>${schoolFields(reg, c)}<label class="check"><input type="checkbox" name="saveProfile"> Also save this to my account</label><div class="row"><button class="btn">Save</button></div></form>`;
     return page(crumb, `${sub ? '' : `<p class="back"><a href="${base}">‹ ${esc(c.name)}</a></p>`}<section class="card" id="${sec}"><h1>${SSECS[sec]}</h1>${sec === 'student' || sec === 'category' ? modeSwitch(base, sec) : ''}${body}</section>`);
   }
   const inv = reg.invoice || {}, pay = (reg.pay || {}).status || 'unpaid', studs = contestStudents(A);
@@ -1474,8 +1495,11 @@ function registerView(A, hostLink) {
   if (!L.regOpen(c, Api.now())) return page(esc(c.name), `<section class="card"><h1>${esc(c.name)}</h1><p>Registration closed on ${esc(L.niceDate(c.dates.regDeadline))}.</p></section>`);
   const bar = `<ol class="wsteps"><li class="${step === 1 ? 'on' : 'past'}"><span>1</span>Your school</li><li class="${step === 2 ? 'on' : ''}"><span>2</span>Students</li><li><span>3</span>Entries</li></ol>`;
   const crumb = `<a href="#/schools/contests">Contest Entries</a> · <a href="#/c/${esc(c.slug)}">${esc(c.name)}</a>${hostLink}`;
-  if (step === 1) return page(crumb, `<form class="card" data-form="regSchool"><h1>Enter ${esc(c.name)}</h1>${bar}<h2>Your school</h2>${prof.school ? '<p class="muted">Filled in from your last contest. Change anything that\'s different.</p>' : ''}
-    ${schoolFields(Object.assign({ email: A.me.email, adviser: A.me.name }, prof, S.ui.regDraft || {}), c)}<button class="btn primary">Next: students</button></form>`);
+  if (step === 1) return page(crumb, `<form class="card" data-form="regSchool"><h1>Enter ${esc(c.name)}</h1>${bar}<div class="row"><h2 class="grow">Your school</h2><button type="button" class="btn" data-act="fillFromAccount">Fill in from my account</button></div>
+    ${prof.school ? `<p class="muted small">Your account has ${esc(prof.school)} saved.</p>` : '<p class="muted small">Nothing saved to your account yet. Fill this in once and save it, and next time it\'s one click.</p>'}
+    ${schoolFields(S.ui.regDraft ? regDraftAsReg(S.ui.regDraft) : { email: A.me.email, adviser: A.me.name }, c)}
+    <label class="check"><input type="checkbox" name="saveProfile"${prof.school ? '' : ' checked'}> Save this to my account${prof.school ? ' (replaces what\'s saved)' : ''}</label>
+    <button class="btn primary">Next: students</button></form>`);
   const studs = (LIB.data ? LIB.data.folders.filter(f => f.kind === 'student') : []), divs = c.divisions || [], self = A.me.name || 'Your work', pick = S.ui.regPick || {};
   return page(crumb, `<form class="card" data-form="register"><h1>Enter ${esc(c.name)}</h1>${bar}<h2>Who's competing?</h2>
     <p class="muted">Check the students from Student Work who will compete, or add new ones. You'll choose their contests and work next, by student or by category.</p>
@@ -1484,7 +1508,19 @@ function registerView(A, hostLink) {
     <label class="check"><input type="checkbox" name="self"> Your own work too (${esc(self)})${divs.some(d => /faculty|adviser|teacher/i.test(d)) ? ', in the faculty division' : ''}</label>
     <div class="wnav"><button type="button" class="btn" data-act="regBack">Back</button><button class="btn primary">Register</button></div></form>`);
 }
-FORM.regSchool = (f, d) => { S.ui.regDraft = d; S.ui.regStep = 2; S.ui.regSlug = S.data.adv.contest.slug; render(); window.scrollTo(0, 0); };
+const regDraftAsReg = d => ({ school: d.school, conf: d.conf, adviser: d.adviser, email: d.email, phone: d.phone, address: d.address, bill: { name: d.billName, email: d.billEmail, phone: d.billPhone } });
+FORM.regSchool = async (f, d) => {
+  if (d.saveProfile) { const pr = await Api.call('profileSave', { profile: schoolData(d) }); if (LIB.data) LIB.data.profile = pr; toast('Saved to your account.'); }
+  S.ui.regDraft = d; S.ui.regStep = 2; S.ui.regSlug = S.data.adv.contest.slug; render(); window.scrollTo(0, 0);
+};
+/* Fills a school form from the account: saved school details, plus your name and email. */
+async function fillSchoolForm(f) {
+  const r = await Api.call('profileLoad', {}), p = r.profile || {}, b = p.bill || {}, set = (n, v) => { const el = f.querySelector(`[name="${n}"]`); if (el && v != null && v !== '') { if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v)); el.value = v; } };
+  set('adviser', p.adviser || r.name); set('email', p.email || r.email);
+  for (const k of ['school', 'conf', 'phone', 'address']) set(k, p[k]); set('billName', b.name); set('billEmail', b.email); set('billPhone', b.phone);
+  toast(p.school ? 'Filled in from your account.' : 'Your account has no school saved yet, so only your name and email were filled in.', p.school ? '' : 'bad', 6000);
+}
+ACT.fillFromAccount = el => fillSchoolForm(el.closest('form'));
 ACT.regBack = () => { S.ui.regStep = 1; render(); };
 FORM.register = async (f, d) => {
   const A = S.data.adv, c = A.contest, divs = c.divisions || [], students = [];
@@ -1498,7 +1534,7 @@ FORM.register = async (f, d) => {
 };
 function schoolFields(r, c) {
   const b = r.bill || {};
-  return `<div class="grid2">${field('School', inp('school', r.school, 'required'))}${field('Conference', `<select name="conf">${opt('', 'Pick one', r.conf)}${c.conferences.map(x => opt(x, x, r.conf)).join('')}</select>`)}
+  return `<div class="grid2">${field('School', inp('school', r.school, 'required'))}${field('Conference', `<select name="conf">${opt('', 'Pick one', r.conf)}${[...new Set(((c && c.conferences) || L.CONFERENCES).concat(r.conf && !((c && c.conferences) || L.CONFERENCES).includes(r.conf) ? [r.conf] : []))].map(x => opt(x, x, r.conf)).join('')}</select>`)}
     ${field('Adviser', inp('adviser', r.adviser, 'required'))}${field('Adviser email', inp('email', r.email, 'type="email" required'))}
     ${field('Adviser cell phone', inp('phone', r.phone, 'type="tel"'))}${field('School address', inp('address', r.address))}</div>
     <h3>Billing contact</h3><div class="grid3">${field('Name', inp('billName', b.name))}${field('Email', inp('billEmail', b.email, 'type="email"'))}${field('Phone', inp('billPhone', b.phone, 'type="tel"'))}</div>`;
@@ -1540,7 +1576,7 @@ ACT.rowAdd = el => {
 };
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-add]')) { e.preventDefault(); ACT.rowAdd(e.target.closest('.rrow').querySelector('[data-act]')); } });
 FORM.saveRoster = async f => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: { roster: rosterFrom(f) } }); S.ui.reload = true; toast('Students saved.'); render(); };
-FORM.saveSchool = async (f, d) => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: schoolData(d) }); S.ui.reload = true; toast('Saved.'); render(); };
+FORM.saveSchool = async (f, d) => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: schoolData(d), saveProfile: !!d.saveProfile }); S.ui.reload = true; toast(d.saveProfile ? 'Saved here and to your account.' : 'Saved.'); render(); };
 
 function payPanel(A) {
   const c = A.contest, reg = A.reg, pay = reg.pay || {};
@@ -1653,7 +1689,7 @@ ACT.myCerts = () => {
 /* ===== library.js ===== */
 /* ---------- The school library, the entry station, portfolios, and pages picked from publications ---------- */
 const LIB = { data: null, bytes: {} };
-async function libData(force) { if (!LIB.data || force) LIB.data = await Api.call('libLoad', {}); return LIB.data; }
+async function libData(force) { if (!LIB.data || force) { LIB.data = await Api.call('libLoad', {}); LIB.stale = false; } return LIB.data; }
 const libKind = it => it.type === 'link' ? 'link' : /^image\//.test(it.mime || it.type || '') ? 'image' : /pdf/.test(it.mime || it.type || '') ? 'pdf' : 'file';
 const FKINDS = { student: 'Students', publication: 'Publications', general: 'Other' };
 function thumbHtml(kind, src, label, sub) {
@@ -1755,7 +1791,7 @@ const inUse = it => (it.entered || []).map(e => `${e.catName}${e.num ? ' ' + e.n
 
 /* ===================== the school home ===================== */
 async function schoolsView(sub, id) {
-  await libData(S.ui.reload); S.ui.reload = false;
+  await libData(LIB.stale || S.ui.libReload); S.ui.libReload = false; S.ui.reload = false;
   if (sub === 'students' && id) return portfolioPage(LIB.data.folders.find(f => f.id === id));
   if (sub === 'students') return studentWorkView();
   if (sub === 'mine') { let f = LIB.data.folders.find(x => x.kind === 'self'); if (!f) { await Api.call('libFolderSave', { folder: { name: S.me.name || 'Your work', kind: 'self' } }); await libData(true); f = LIB.data.folders.find(x => x.kind === 'self'); } return portfolioPage(f); }
@@ -1804,11 +1840,11 @@ function portfolioPage(f) {
     <form class="linkform" data-form="pfLink" data-id="${f.id}">${inp('url', '', 'type="url" placeholder="https://… a video, podcast, story or site" required aria-label="Link"')}${inp('title', '', 'placeholder="Title" aria-label="Link title"')}<button class="btn">Add link</button></form>
     ${pieceGrid(its, true)}</section>`);
 }
-DROP.pfDrop = async (files, z) => { await toLibrary(files, z.dataset.id); toast(`Added ${plural(files.length, 'piece')}.`); S.ui.reload = true; render(); };
-FORM.pfLink = async (f, d) => { await Api.call('libItemLink', { folder: f.dataset.id, url: d.url, title: d.title }); S.ui.reload = true; render(); };
-CHG.pfMove = async el => { if (!el.value) return; await Api.call('libItemSave', { id: el.dataset.id, patch: { folder: el.value } }); toast('Moved.'); S.ui.reload = true; render(); };
-ACT.pfDel = async el => { if (!(await ask('Delete this piece from the portfolio?', 'Delete'))) return; await Api.call('libItemDelete', { id: el.dataset.id }); S.ui.reload = true; render(); };
-ACT.pfRename = async el => { const f = LIB.data.folders.find(x => x.id === el.dataset.id), n = prompt('New name', f.name); if (!n || !n.trim()) return; await Api.call('libFolderSave', { folder: { id: f.id, name: n.trim(), kind: f.kind } }); S.ui.reload = true; render(); };
+DROP.pfDrop = async (files, z) => { await toLibrary(files, z.dataset.id); toast(`Added ${plural(files.length, 'piece')}.`); LIB.stale = true; render(); };
+FORM.pfLink = async (f, d) => { await Api.call('libItemLink', { folder: f.dataset.id, url: d.url, title: d.title }); LIB.stale = true; render(); };
+CHG.pfMove = async el => { if (!el.value) return; await Api.call('libItemSave', { id: el.dataset.id, patch: { folder: el.value } }); toast('Moved.'); LIB.stale = true; render(); };
+ACT.pfDel = async el => { if (!(await ask('Delete this piece from the portfolio?', 'Delete'))) return; await Api.call('libItemDelete', { id: el.dataset.id }); LIB.stale = true; render(); };
+ACT.pfRename = async el => { const f = LIB.data.folders.find(x => x.id === el.dataset.id), n = prompt('New name', f.name); if (!n || !n.trim()) return; await Api.call('libFolderSave', { folder: { id: f.id, name: n.trim(), kind: f.kind } }); LIB.stale = true; render(); };
 ACT.pfDelFolder = async el => { if (!(await ask('Delete this empty portfolio?', 'Delete'))) return; await Api.call('libFolderDelete', { id: el.dataset.id }); await libData(true); go('schools/students'); };
 
 /* ----- Contest Entries: the contests you're in, and ones you can enter ----- */
@@ -1920,7 +1956,7 @@ ACT.bsEnter = async el => {
     const r = await Api.call('enterItems', { c: A.contest.id, items: todo.map(x => ({ lib: x.lib, cat: x.cat, caption: x.caption, name, div: divOf(A, name), self: selfOf(A, name) })) });
     const bad = []; r.results.forEach((x, i) => { if (!x.ok) { todo[i].error = x.error; bad.push(todo[i]); } });
     st.sel = bad; toast(bad.length ? `${plural(r.entered, 'piece')} entered; ${bad.length} need a fix.` : `Entered ${plural(r.entered, 'piece')} for ${name}.`, bad.length ? 'bad' : '', 6000);
-    S.ui.reload = true; await libData(true); render();
+    S.ui.reload = true; LIB.stale = true; render();
   } finally { el.disabled = false; }
 };
 CHG.bsOther = async el => {
@@ -1984,7 +2020,7 @@ ACT.bcEnter = async el => {
     const r = await Api.call('enterItems', { c: A.contest.id, items: st.cards.map(x => ({ lib: x.lib, cat, name: x.name, div: x.div || divOf(A, x.name), caption: x.caption, self: selfOf(A, x.name) })) });
     const bad = []; r.results.forEach((x, i) => { if (!x.ok) { st.cards[i].error = x.error; bad.push(st.cards[i]); } });
     st.cards = bad; toast(bad.length ? `${plural(r.entered, 'piece')} entered; ${bad.length} need a fix.` : `Entered ${plural(r.entered, 'piece')}.`, bad.length ? 'bad' : '', 6000);
-    S.ui.reload = true; await libData(true); render();
+    S.ui.reload = true; LIB.stale = true; render();
   } finally { el.disabled = false; }
 };
 FORM.bcTimed = async f => {

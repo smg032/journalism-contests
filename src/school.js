@@ -11,7 +11,7 @@ const inUse = it => (it.entered || []).map(e => `${e.catName}${e.num ? ' ' + e.n
 
 /* ===================== the school home ===================== */
 async function schoolsView(sub, id) {
-  await libData(S.ui.reload); S.ui.reload = false;
+  await libData(LIB.stale || S.ui.libReload); S.ui.libReload = false; S.ui.reload = false;
   if (sub === 'students' && id) return portfolioPage(LIB.data.folders.find(f => f.id === id));
   if (sub === 'students') return studentWorkView();
   if (sub === 'mine') { let f = LIB.data.folders.find(x => x.kind === 'self'); if (!f) { await Api.call('libFolderSave', { folder: { name: S.me.name || 'Your work', kind: 'self' } }); await libData(true); f = LIB.data.folders.find(x => x.kind === 'self'); } return portfolioPage(f); }
@@ -60,11 +60,11 @@ function portfolioPage(f) {
     <form class="linkform" data-form="pfLink" data-id="${f.id}">${inp('url', '', 'type="url" placeholder="https://… a video, podcast, story or site" required aria-label="Link"')}${inp('title', '', 'placeholder="Title" aria-label="Link title"')}<button class="btn">Add link</button></form>
     ${pieceGrid(its, true)}</section>`);
 }
-DROP.pfDrop = async (files, z) => { await toLibrary(files, z.dataset.id); toast(`Added ${plural(files.length, 'piece')}.`); S.ui.reload = true; render(); };
-FORM.pfLink = async (f, d) => { await Api.call('libItemLink', { folder: f.dataset.id, url: d.url, title: d.title }); S.ui.reload = true; render(); };
-CHG.pfMove = async el => { if (!el.value) return; await Api.call('libItemSave', { id: el.dataset.id, patch: { folder: el.value } }); toast('Moved.'); S.ui.reload = true; render(); };
-ACT.pfDel = async el => { if (!(await ask('Delete this piece from the portfolio?', 'Delete'))) return; await Api.call('libItemDelete', { id: el.dataset.id }); S.ui.reload = true; render(); };
-ACT.pfRename = async el => { const f = LIB.data.folders.find(x => x.id === el.dataset.id), n = prompt('New name', f.name); if (!n || !n.trim()) return; await Api.call('libFolderSave', { folder: { id: f.id, name: n.trim(), kind: f.kind } }); S.ui.reload = true; render(); };
+DROP.pfDrop = async (files, z) => { await toLibrary(files, z.dataset.id); toast(`Added ${plural(files.length, 'piece')}.`); LIB.stale = true; render(); };
+FORM.pfLink = async (f, d) => { await Api.call('libItemLink', { folder: f.dataset.id, url: d.url, title: d.title }); LIB.stale = true; render(); };
+CHG.pfMove = async el => { if (!el.value) return; await Api.call('libItemSave', { id: el.dataset.id, patch: { folder: el.value } }); toast('Moved.'); LIB.stale = true; render(); };
+ACT.pfDel = async el => { if (!(await ask('Delete this piece from the portfolio?', 'Delete'))) return; await Api.call('libItemDelete', { id: el.dataset.id }); LIB.stale = true; render(); };
+ACT.pfRename = async el => { const f = LIB.data.folders.find(x => x.id === el.dataset.id), n = prompt('New name', f.name); if (!n || !n.trim()) return; await Api.call('libFolderSave', { folder: { id: f.id, name: n.trim(), kind: f.kind } }); LIB.stale = true; render(); };
 ACT.pfDelFolder = async el => { if (!(await ask('Delete this empty portfolio?', 'Delete'))) return; await Api.call('libFolderDelete', { id: el.dataset.id }); await libData(true); go('schools/students'); };
 
 /* ----- Contest Entries: the contests you're in, and ones you can enter ----- */
@@ -176,7 +176,7 @@ ACT.bsEnter = async el => {
     const r = await Api.call('enterItems', { c: A.contest.id, items: todo.map(x => ({ lib: x.lib, cat: x.cat, caption: x.caption, name, div: divOf(A, name), self: selfOf(A, name) })) });
     const bad = []; r.results.forEach((x, i) => { if (!x.ok) { todo[i].error = x.error; bad.push(todo[i]); } });
     st.sel = bad; toast(bad.length ? `${plural(r.entered, 'piece')} entered; ${bad.length} need a fix.` : `Entered ${plural(r.entered, 'piece')} for ${name}.`, bad.length ? 'bad' : '', 6000);
-    S.ui.reload = true; await libData(true); render();
+    S.ui.reload = true; LIB.stale = true; render();
   } finally { el.disabled = false; }
 };
 CHG.bsOther = async el => {
@@ -240,7 +240,7 @@ ACT.bcEnter = async el => {
     const r = await Api.call('enterItems', { c: A.contest.id, items: st.cards.map(x => ({ lib: x.lib, cat, name: x.name, div: x.div || divOf(A, x.name), caption: x.caption, self: selfOf(A, x.name) })) });
     const bad = []; r.results.forEach((x, i) => { if (!x.ok) { st.cards[i].error = x.error; bad.push(st.cards[i]); } });
     st.cards = bad; toast(bad.length ? `${plural(r.entered, 'piece')} entered; ${bad.length} need a fix.` : `Entered ${plural(r.entered, 'piece')}.`, bad.length ? 'bad' : '', 6000);
-    S.ui.reload = true; await libData(true); render();
+    S.ui.reload = true; LIB.stale = true; render();
   } finally { el.disabled = false; }
 };
 FORM.bcTimed = async f => {
