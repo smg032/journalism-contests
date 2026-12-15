@@ -281,8 +281,9 @@ const API = {
   },
   async saveReg(p, ctx) {
     const rec = await needContest(p), m = await needMe(p, ctx);
-    const cur = await myReg(p, ctx, rec);
-    return saveReg(rec, p.reg, cur, false, m.email);
+    const cur = await myReg(p, ctx, rec), out = await saveReg(rec, p.reg, cur, false, m.email), x = p.reg || {};
+    if (x.school) await put(LIBNS(m.email), 'profile', 'main', { school: out.school, conf: out.conf, adviser: out.adviser, email: out.email, phone: out.phone, address: out.address, bill: out.bill, at: clock() });
+    return out;
   },
   async startSession(p, ctx) {
     const rec = await needContest(p), cfg = await config(rec), reg = await myReg(p, ctx, rec), now = clock();
@@ -431,19 +432,32 @@ const API = {
     const rec = await needContest(p), cfg = await config(rec), reg = await myReg(p, ctx, rec); if (!reg) throw new Error('Register first.');
     const ns = NS(rec.id), w = await doc(ns, 'work', p.row); if (!w || w.reg !== reg.id) throw new Error('Not found.');
     const cat = cfg.cats.find(c => c.id === w.cat); if (cat) checkCatOpen(cfg, cat, clock());
-    w.links = (w.links || []).filter(l => l.id !== p.id); await put(ns, 'work', w.row, w); return { ok: true };
+    const gone = (w.links || []).find(l => l.id === p.id);
+    w.links = (w.links || []).filter(l => l.id !== p.id); await put(ns, 'work', w.row, w);
+    if (gone && gone.lib) await libUnmark(gone.owner || reg.owner, gone.lib, rec.id, w.row);
+    return { ok: true };
   },
   async removeUpload(p, ctx) {
     const rec = await needContest(p), cfg = await config(rec), reg = await myReg(p, ctx, rec); if (!reg) throw new Error('Register first.');
     const ns = NS(rec.id), w = await doc(ns, 'work', p.row); if (!w || w.reg !== reg.id) throw new Error('Not found.');
     const cat = cfg.cats.find(c => c.id === w.cat); if (cat && cat.kind === 'upload') checkCatOpen(cfg, cat, clock()); else if (L.windowOver(cfg, clock())) throw new Error('The contest window has closed.');
+    const gone = [].concat(w.uploads || [], w.scans || []).find(f => f.path === p.path);
     for (const k of ['uploads', 'scans']) w[k] = (w[k] || []).filter(f => f.path !== p.path);
     (w.uploads || []).forEach((u, i) => { u.k = i + 1; });
-    await put(ns, 'work', w.row, w); await db().files.remove([p.path]); return { ok: true };
+    await put(ns, 'work', w.row, w);
+    if (gone && gone.lib) await libUnmark(gone.owner || reg.owner, gone.lib, rec.id, w.row);      // a portfolio piece: the file stays in the portfolio
+    else if (gone) await db().files.remove([p.path]);
+    return { ok: true };
   },
   async fileUrl(p, ctx) {
     const rec = await needContest(p), path = String(p.path || ''), ns = NS(rec.id);
-    if (!path.startsWith(rec.id + '/')) throw new Error('Not found.');
+    if (!path.startsWith(rec.id + '/')) {      // a portfolio file: only if it's entered in this contest
+      if (!path.startsWith('lib/')) throw new Error('Not found.');
+      const work = Object.values(await workAll(rec)), w = work.find(x => (x.uploads || []).some(f => f.path === path)); if (!w) throw new Error('Not found.');
+      let ok2 = await isHost(p, ctx, rec); if (!ok2) { const reg = await myReg(p, ctx, rec); ok2 = !!reg && reg.id === w.reg; }
+      if (!ok2) throw new Error('You can\'t open that file.');
+      return { url: await db().files.signDownload(path, p.download ? clip(p.name, 120) : '') };
+    }
     let ok = await isHost(p, ctx, rec);
     if (!ok && /\/(agreement|signed|jresult)\//.test(path)) {
       const D = await loadAll(rec), jud = await myJudge(p, ctx, D);
@@ -517,11 +531,17 @@ async function saveReg(rec, input, cur, asHost, email) {
     const byId = Object.fromEntries(old.map(r => [r.id, r]));
     reg.roster = next.map(r => { const o = byId[r.id]; return o && o.cat === r.cat ? Object.assign({}, o, { name: r.name, div: r.div }) : r; });
   }
+  if (Array.isArray(x.students)) reg.students = studentsClean(cfg, x.students);
   reg.roster = reg.roster || []; reg.updated = now;
   L.assignNumbers(cfg, Object.values(all).filter(r => r.id !== reg.id), reg);
   await put(ns, 'regs', reg.id, reg);
   const work = {}; for (const w of Object.values(await workAll(rec))) if (w.reg === reg.id) work[w.row] = w;
   return Object.assign(regView(cfg, reg, work), { fresh });
+}
+/* The students a school is bringing to a contest: name, division, and whether it's the adviser's own work. */
+function studentsClean(cfg, list) {
+  const divs = cfg.divisions || [], seen = new Set();
+  return list.slice(0, 300).map(x => ({ name: clip(String(x.name || '').trim(), 120), div: divs.includes(x.div) ? x.div : (divs[0] || ''), self: !!x.self })).filter(x => x.name && !seen.has(lc(x.name)) && seen.add(lc(x.name)));
 }
 async function finalizeLate(ns, sessions, work) {      // time ran out with nobody on the page: the last save is the entry
   const now = clock();
@@ -560,14 +580,14 @@ function entriesOf(D, catId) {
   const cat = D.cfg.cats.find(c => c.id === catId) || {}, perItem = cat.kind === 'upload' && !(cat.pieces > 1), out = [];
   for (const reg of Object.values(D.regs)) for (const r of reg.roster || []) {
     if (r.cat !== catId || r.dropped) continue;
-    const base = { num: r.num, name: r.name, div: r.div || '', reg: reg.id, school: reg.school, held: isHeld(D.cfg, reg), base: r.id };
+    const base = { num: r.num, name: r.name, div: r.div || '', reg: reg.id, school: reg.school, held: isHeld(D.cfg, reg), base: r.id, owners: [reg.owner, reg.email].concat(reg.coAdvisers || []).map(lc).filter(Boolean) };
     if (!perItem) { out.push(Object.assign({ row: r.id }, base)); continue; }
     const w = D.work[r.id] || {}, items = [].concat((w.uploads || []).map(f => ({ key: f.path.split('/').pop().slice(0, 12), file: f.path, at: f.at || 0 })), (w.links || []).map(l => ({ key: l.id, link: l.id, at: l.at || 0 }))).sort((a, b) => a.at - b.at);
     items.forEach((it, k) => out.push(Object.assign({}, base, { row: r.id + '.' + it.key, num: items.length > 1 ? r.num + '-' + (k + 1) : r.num, item: it })));
   }
   return out.sort((a, b) => String(a.num).localeCompare(String(b.num), undefined, { numeric: true }));
 }
-const conflicted = (jud, e) => (jud.affil || []).includes(e.reg);
+const conflicted = (jud, e) => (jud.affil || []).includes(e.reg) || (e.owners || []).includes(lc(jud.email));      // tied schools, and always your own
 function roundOneTally(D, cat, cj, es) {
   const aw = awardsOf(D.cfg), ms = Object.values(D.marks).filter(m => m.cat === cat.id && m.round === 1 && cj.judges.concat(cj.tiebreak).includes(m.judge));
   return L.tally('thumb', aw.levels, es.map(e => e.row), ms, aw);
@@ -873,7 +893,7 @@ async function libUploadUrl(p, ctx) {
   if (!rule.types.test(type)) throw new Error('Use photos (JPG, PNG), PDFs or Word files. Videos and podcasts go in as links.');
   if (size / 1048576 > rule.mb) throw new Error('Files can be up to ' + rule.mb + ' MB.');
   const folders = await col(LIBNS(m.email), 'folders'); if (p.target && !folders[p.target]) throw new Error('That folder is gone.');
-  const path = libDir(m.email) + '/' + uid(12) + '-' + safeName(p.name);
+  const ext = (String(p.name || '').match(/\.([a-z0-9]{1,5})$/i) || [, ''])[1].toLowerCase(), path = libDir(m.email) + '/' + uid(16) + (ext ? '.' + ext : '');      // no names in the path, so judges' links say nothing
   await put(LIBNS(m.email), 'pending', path.replace(/\//g, '~'), { path, by: m.email, at: clock(), target: clip(p.target, 40) });
   return Object.assign({ path }, await db().files.signUpload(path, type));
 }
@@ -885,7 +905,20 @@ async function libAttach(p, ctx) {
   await put(ns, 'items', it.id, it); await drop(ns, 'pending', pend.path.replace(/\//g, '~'));
   return it;
 }
-const libFolder = (x, old) => ({ id: (old && old.id) || uid(10), name: clip(x.name || (old || {}).name || 'Folder', 120), kind: ['student', 'publication', 'general'].includes(x.kind) ? x.kind : (old || {}).kind || 'general', div: clip(x.div != null ? x.div : (old || {}).div, 40), at: (old && old.at) || clock() });
+const libFolder = (x, old) => ({ id: (old && old.id) || uid(10), name: clip(x.name || (old || {}).name || 'Folder', 120), kind: ['student', 'publication', 'general', 'self'].includes(x.kind) ? x.kind : (old || {}).kind || 'general', div: clip(x.div != null ? x.div : (old || {}).div, 40), at: (old && old.at) || clock() });
+/* Each portfolio piece remembers which contest entries use it, so it can't be deleted out from under them. */
+async function libUnmark(email, itemId, cid, row) {
+  if (!email) return; const ns = LIBNS(email), it = await doc(ns, 'items', itemId); if (!it) return;
+  it.entered = (it.entered || []).filter(e => !(e.c === cid && e.row === row)); await put(ns, 'items', it.id, it);
+}
+async function liveEntries(it) {      // drop marks whose entry is gone (an entry removed from the roster, a deleted contest)
+  const keep = [], recs = await col(CL, 'contests');
+  for (const e of it.entered || []) {
+    const w = await doc(NS(e.c), 'work', e.row).catch(() => null), reg = w && await doc(NS(e.c), 'regs', w.reg).catch(() => null);
+    if (recs[e.c] && w && reg && (reg.roster || []).some(r => r.id === e.row && !r.dropped) && [].concat(w.uploads || [], w.links || []).some(u => u.lib === it.id)) keep.push(e);
+  }
+  return keep;
+}
 async function libPutFolder(email, x) {
   const ns = LIBNS(email), all = await col(ns, 'folders'), dup = Object.values(all).find(f => lc(f.name) === lc(x.name) && f.kind === (x.kind || 'general'));
   if (dup) return dup; const f = libFolder(x); await put(ns, 'folders', f.id, f); return f;
@@ -895,7 +928,7 @@ Object.assign(API, {
     const m = await needMe(p, ctx), ns = LIBNS(m.email), all = await rows(ns), by = c => all.filter(r => r.col === c && !r.deleted && r.data).map(r => r.data);
     const items = by('items').sort((a, b) => b.at - a.at), sig = await db().files.signMany(items.filter(i => i.type === 'file' && /^image\//.test(i.mime)).slice(0, 600).map(i => i.path));
     for (const i of items) if (sig[i.path]) i.thumb = sig[i.path];
-    return { folders: by('folders').sort((a, b) => a.name.localeCompare(b.name)), items };
+    return { folders: by('folders').sort((a, b) => a.name.localeCompare(b.name)), items, profile: by('profile')[0] || null };
   },
   async libFolderSave(p, ctx) {
     const m = await needMe(p, ctx), ns = LIBNS(m.email), x = p.folder || {};
@@ -906,6 +939,7 @@ Object.assign(API, {
   async libFolderDelete(p, ctx) {
     const m = await needMe(p, ctx), ns = LIBNS(m.email), items = Object.values(await col(ns, 'items')).filter(i => i.folder === p.id);
     if (items.length && !p.withItems) throw new Error('Move or delete the ' + plural(items.length, 'item') + ' in this folder first.');
+    for (const i of items) if ((i.entered || []).length && (await liveEntries(i)).length) throw new Error('Some of this work is entered in a contest. Remove those entries first.');
     for (const i of items) { await drop(ns, 'items', i.id); if (i.path) await db().files.remove([i.path]).catch(() => {}); }
     await drop(ns, 'folders', p.id); return { ok: true };
   },
@@ -921,6 +955,7 @@ Object.assign(API, {
   },
   async libItemDelete(p, ctx) {
     const m = await needMe(p, ctx), ns = LIBNS(m.email), it = await doc(ns, 'items', p.id); if (!it) return { ok: true };
+    if ((it.entered || []).length) { const live = await liveEntries(it); if (live.length) throw new Error('This is entered in ' + live.map(e => e.catName + ' (' + e.cname + ')').join(', ') + '. Remove it from ' + (live.length === 1 ? 'that entry' : 'those entries') + ' first.'); }
     await drop(ns, 'items', it.id); if (it.path) await db().files.remove([it.path]).catch(() => {}); return { ok: true };
   },
   async libUrl(p, ctx) {
@@ -928,51 +963,73 @@ Object.assign(API, {
     return { url: await db().files.signDownload(it.path, p.download ? it.name : '') };
   },
 
-  /* ----- the entry station: one student's work into many contests at once, copied from the library ----- */
+  /* ----- entering: portfolio pieces into contests, by student or by category. Entries link to the portfolio's file; nothing is copied. ----- */
   async enterItems(p, ctx) {
     const rec = await needContest(p), m = await needMe(p, ctx), cfg = await config(rec); let reg = await myReg(p, ctx, rec); if (!reg) throw new Error('Register your school first.');
-    const name = clip(String(p.name || '').trim(), 160); if (!name) throw new Error('Pick a student first.');
-    const div = (cfg.divisions || []).includes(p.div) ? p.div : ((cfg.divisions || [])[0] || ''), lib = await col(LIBNS(m.email), 'items'), now = clock();
-    const want = (Array.isArray(p.items) ? p.items : []).slice(0, 200).map(x => ({ x, it: lib[x.lib], cat: cfg.cats.find(c => c.id === x.cat) }));
-    const out = want.map(() => ({ ok: false })), roster = (reg.roster || []).map(r => Object.assign({}, r));
+    const divs = cfg.divisions || [], libNs = LIBNS(m.email), lib = await col(libNs, 'items'), now = clock();
+    const want = (Array.isArray(p.items) ? p.items : []).slice(0, 300).map(x => ({ x, it: x.lib ? lib[x.lib] : null, cat: cfg.cats.find(c => c.id === x.cat), name: clip(String(x.name || p.name || '').trim(), 160), div: divs.includes(x.div) ? x.div : divs.includes(p.div) ? p.div : (divs[0] || '') }));
+    const out = want.map(() => ({ ok: false })), roster = (reg.roster || []).map(r => Object.assign({}, r)), students = (reg.students || []).slice();
     want.forEach((w, i) => {
       try {
-        if (!w.it) throw new Error('That library item is gone.'); if (!w.cat || w.cat.kind !== 'upload') throw new Error('Pick a contest that takes files or links.');
-        if (w.it.type === 'link' && w.cat.accept === 'file') throw new Error(w.cat.name + ' takes files, not links.');
-        if (w.it.type === 'file' && w.cat.accept === 'link') throw new Error(w.cat.name + ' takes links, not files.');
-        if (w.it.type === 'file' && w.cat.area === 'photo' && !/^image\//.test(w.it.mime)) throw new Error(w.cat.name + ' takes photos.');
-        checkCatOpen(cfg, w.cat, now);
-        let row = roster.find(r => r.cat === w.cat.id && lc(r.name) === lc(name) && !r.dropped);
+        if (!w.name) throw new Error('Pick a student.'); if (!w.cat) throw new Error('Pick a contest.');
+        if (w.x.lib && !w.it) throw new Error('That portfolio piece is gone.');
+        if (w.it) {
+          if (w.cat.kind !== 'upload') throw new Error(w.cat.name + ' doesn\'t take files or links.');
+          if (w.it.type === 'link' && w.cat.accept === 'file') throw new Error(w.cat.name + ' takes files, not links.');
+          if (w.it.type === 'file' && w.cat.accept === 'link') throw new Error(w.cat.name + ' takes links, not files.');
+          if (w.it.type === 'file' && w.cat.area === 'photo' && !/^image\//.test(w.it.mime)) throw new Error(w.cat.name + ' takes photos.');
+          checkCatOpen(cfg, w.cat, now);
+        } else if (w.cat.kind === 'upload' && !L.regOpen(cfg, now)) throw new Error('Add a piece of work for ' + w.cat.name + '.');      // while registration is open, a student can be entered now and send work later
+        let row = roster.find(r => r.cat === w.cat.id && lc(r.name) === lc(w.name) && !r.dropped);
         if (!row) {
-          if (!L.regOpen(cfg, now)) throw new Error(`${name} isn't entered in ${w.cat.name}, and registration closed ${L.niceDate(cfg.dates.regDeadline)}.`);
+          if (!L.regOpen(cfg, now)) throw new Error(`${w.name} isn't entered in ${w.cat.name}, and registration closed ${L.niceDate(cfg.dates.regDeadline)}.`);
           const n = roster.filter(r => r.cat === w.cat.id && !r.dropped).length; if (w.cat.perSchool && n >= w.cat.perSchool) throw new Error(`${w.cat.name} allows ${w.cat.perSchool} per school.`);
-          row = { id: uid(10), cat: w.cat.id, name, div }; roster.push(row);
-        }
+          row = { id: uid(10), cat: w.cat.id, name: w.name, div: w.div }; roster.push(row);
+        } else if (w.x.div && divs.includes(w.x.div) && row.div !== w.x.div && L.regOpen(cfg, now)) row.div = w.x.div;
+        if (!students.some(s2 => lc(s2.name) === lc(w.name))) students.push({ name: w.name, div: w.div, self: !!w.x.self });
         w.row = row.id; out[i].ok = true;
       } catch (e) { out[i].error = e.message; }
     });
-    if (roster.length !== (reg.roster || []).length) reg = await saveReg(rec, { roster }, reg, false, m.email);
-    const ns = NS(rec.id), works = {};
+    const changed = JSON.stringify(roster) !== JSON.stringify(reg.roster || []) || students.length !== (reg.students || []).length;
+    if (changed) reg = await saveReg(rec, { roster, students }, reg, false, m.email);
+    const ns = NS(rec.id), works = {}, marks = {};
     for (let i = 0; i < want.length; i++) {
       const w = want[i]; if (!out[i].ok) continue;
+      const row = reg.roster.find(r => r.id === w.row); out[i].num = row.num; out[i].cat = w.cat.name; out[i].row = row.id;
+      if (!w.it) continue;
       try {
-        const row = reg.roster.find(r => r.id === w.row), cat = w.cat, it = w.it;
+        const cat = w.cat, it = w.it;
         const wk = works[row.id] = works[row.id] || (await doc(ns, 'work', row.id)) || { row: row.id, reg: reg.id, cat: row.cat, num: row.num, data: {} };
+        if ([].concat(wk.uploads || [], wk.links || []).some(u => u.lib === it.id)) throw new Error('That piece is already in this entry.');
         checkRoom(cat, wk);
-        if (it.type === 'link') {
-          if ((wk.links || []).some(l => l.url === it.url)) throw new Error('That link is already entered.');
-          wk.links = (wk.links || []).concat({ id: uid(8), url: it.url, title: it.title || '', caption: clip(w.x.caption != null ? w.x.caption : it.caption, 3000), at: clock(), lib: it.id });
-        } else {
-          if ((wk.uploads || []).some(u => u.lib === it.id)) throw new Error('That file is already entered here.');
-          const dest = rec.id + '/photo/' + uid(12) + '-' + safeName(it.name); await db().files.copy(it.path, dest);
-          const meta = { w: it.w || 0, h: it.h || 0, taken: it.taken || '', gray: !!it.gray, caption: clip(w.x.caption != null ? w.x.caption : it.caption, 3000) };
-          wk.uploads = (wk.uploads || []).concat(Object.assign({ path: dest, name: it.name, type: it.mime, size: it.size, at: clock(), lib: it.id, pages: it.fromPages || '' }, meta, { k: (wk.uploads || []).length + 1, checks: L.photoChecks(cfg, cat, meta) }));
+        const caption = clip(w.x.caption != null ? w.x.caption : it.caption, 3000);
+        if (it.type === 'link') wk.links = (wk.links || []).concat({ id: uid(8), url: it.url, title: it.title || '', caption, at: clock(), lib: it.id, owner: m.email });
+        else {
+          const meta = { w: it.w || 0, h: it.h || 0, taken: it.taken || '', gray: !!it.gray, caption };
+          wk.uploads = (wk.uploads || []).concat(Object.assign({ path: it.path, name: it.name, type: it.mime, size: it.size, at: clock(), lib: it.id, owner: m.email, pages: it.fromPages || '' }, meta, { k: (wk.uploads || []).length + 1, checks: L.photoChecks(cfg, cat, meta) }));
         }
-        out[i].num = row.num; out[i].cat = cat.name;
+        (marks[it.id] = marks[it.id] || []).push({ c: rec.id, cname: cfg.name, slug: rec.slug, row: row.id, cat: cat.id, catName: cat.name, num: row.num });
       } catch (e) { out[i].ok = false; out[i].error = e.message; }
     }
     for (const wk of Object.values(works)) await put(ns, 'work', wk.row, wk);
+    for (const [id, list] of Object.entries(marks)) { const it = lib[id]; it.entered = (it.entered || []).filter(e => !list.some(x => x.c === e.c && x.row === e.row)).concat(list); await put(libNs, 'items', id, it); }
     return { results: out, entered: out.filter(x => x.ok).length };
+  },
+
+  /* ----- a contest manager downloads entries: copies to their computer; the school's portfolio keeps the originals ----- */
+  async entryFiles(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), list = [];
+    for (const cat of D.cfg.cats) {
+      if (p.cat && p.cat !== cat.id) continue;
+      for (const reg of Object.values(D.regs)) for (const r of reg.roster || []) {
+        if (r.cat !== cat.id || r.dropped) continue; const w = D.work[r.id] || {}, fs = [].concat(w.uploads || [], w.scans || []);
+        fs.forEach((f, k) => list.push({ cat: cat.name, num: r.num + (fs.length > 1 ? '-' + (k + 1) : ''), name: r.name, school: reg.school, div: r.div || '', path: f.path, file: f.name || '', type: f.type || '', caption: f.caption || '' }));
+        for (const l of w.links || []) list.push({ cat: cat.name, num: r.num, name: r.name, school: reg.school, div: r.div || '', link: l.url, title: l.title || '' });
+      }
+    }
+    const sig = await db().files.signMany(list.filter(x => x.path).map(x => x.path).slice(0, 3000));
+    for (const x of list) if (x.path) { x.url = sig[x.path] || ''; delete x.path; }
+    return { contest: D.cfg.name, files: list };
   },
 
   /* ----- a test meet: fake schools, students, files and judges to try every part of the site ----- */

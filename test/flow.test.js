@@ -56,17 +56,25 @@ const shot = process.env.SHOTS || '/home/claude/meet/contest/test';
   await a.click('text=Register your school'); await W(a, 800);
   await a.fill('input[name=school]', 'Sabine High School'); await a.selectOption('select[name=conf]', '3A'); await a.fill('input[name=phone]', '903-555-0100');
   await a.fill('input[name=billName]', 'Pam Finance'); await a.fill('input[name=billEmail]', 'pam@school.example');
-  const add = async (cat, name) => { await a.fill(`fieldset[data-cat="${cat}"] [data-add]`, name); await a.press(`fieldset[data-cat="${cat}"] [data-add]`, 'Enter'); };
-  await add('news', 'Gabriela Resendiz'); await add('news', 'Faith Nelson'); await add('headline', 'Natalie Dillingham'); await add('copy', 'Daisy Perkins'); await add('sports-action', 'Nikki Dumas');
-  await a.click('form[data-form=register] button.primary'); await W(a, 1200);
-  txt = await a.innerText('main');
+  await a.click('form[data-form=regSchool] button.primary'); await W(a, 600);
+  await a.fill('input[name=newNames]', 'Gabriela Resendiz, Faith Nelson, Natalie Dillingham, Daisy Perkins, Nikki Dumas');
+  await a.click('form[data-form=register] button.primary'); await W(a, 1800);
+  ok(/5 students competing/.test(await a.innerText('main')), 'registering takes the school, then the students competing');
+  const timed = async (cat, names) => { await a.goto(BASE + '/#/c/' + slug + '/school/category/' + cat); await W(a, 900); for (const n of names) await a.check(`input[name=who][value="${n}"]`); await a.click('form[data-form=bcTimed] button'); await W(a, 1200); };
+  await timed('news', ['Gabriela Resendiz', 'Faith Nelson']); await timed('headline', ['Natalie Dillingham']); await timed('copy', ['Daisy Perkins']);
+  await timed('sports-action', ['Nikki Dumas']);
+  ok(/Enter students now, add their work later/.test(await a.innerText('main')) || /SPA001/.test(await a.innerText('main')), 'before the window, a photo contest takes students now and work later');
+  await a.goto(BASE + '/#/c/' + slug + '/school/entries'); await W(a, 900); txt = await a.innerText('main');
   ok(/N001/.test(txt) && /N002/.test(txt) && /H001/.test(txt) && /C001/.test(txt) && /SPA001/.test(txt), 'contestant numbers assigned with each contest\'s prefix');
-  ok(/\$40/.test(txt), 'invoice: four timed entries at $10 = $40 (photos billed as they upload)');
+  await a.goto(BASE + '/#/c/' + slug + '/school/pay'); await W(a, 900);
+  ok(/\$40/.test(await a.innerText('main')), 'invoice: four timed entries at $10 = $40 (photos billed as they are entered)');
 
   // second school gets the next numbers
   const a2 = await mk(); await signUp(a2, 'Wes Willis', 'wes@willis.example');
   await a2.goto(BASE + '/#/c/' + slug + '/school'); await W(a2, 800);
-  await a2.fill('input[name=school]', 'Willis High School'); await a2.fill(`fieldset[data-cat="news"] [data-add]`, 'Sarah Adam'); await a2.click('form[data-form=register] button.primary'); await W(a2, 1000);
+  await a2.fill('input[name=school]', 'Willis High School'); await a2.click('form[data-form=regSchool] button.primary'); await W(a2, 500);
+  await a2.fill('input[name=newNames]', 'Sarah Adam'); await a2.click('form[data-form=register] button.primary'); await W(a2, 1500);
+  await a2.goto(BASE + '/#/c/' + slug + '/school/category/news'); await W(a2, 900); await a2.check('input[name=who][value="Sarah Adam"]'); await a2.click('form[data-form=bcTimed] button'); await W(a2, 1200);
   ok(/N003/.test(await a2.innerText('main')), 'numbers keep running across schools (N003)');
 
   // ---- the window opens ----
@@ -124,15 +132,18 @@ const shot = process.env.SHOTS || '/home/claude/meet/contest/test';
 
   // ---- photo upload with rule checks ----
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAEElEQVR4nGP4z8DAwMDAAAAJ/wH/Ut5U7wAAAABJRU5ErkJggg==', 'base64');
-  await a.goto(BASE + '/#/c/' + slug + '/school/entries'); await W(a, 1000);
-  await a.fill('[data-cap]', 'Nikki Dumas runs.');
-  await a.setInputFiles('input[data-chg=entryFile]', { name: 'action.png', mimeType: 'image/png', buffer: png }); await W(a, 1800);
+  await a.goto(BASE + '/#/c/' + slug + '/school/category/sports-action'); await W(a, 1000);
+  await a.setInputFiles('.drop[data-drop=bcDrop] input[type=file]', { name: 'action.png', mimeType: 'image/png', buffer: png }); await W(a, 1800);
+  await a.selectOption('.scard select[data-chg=bcWho]', 'Nikki Dumas'); await W(a, 300); await a.fill('[data-inp=bcCap]', 'Nikki Dumas runs.'); await W(a, 200);
+  txt = await a.innerText('.scards');
+  ok(/No capture date/.test(txt) && /full story/.test(txt), 'the rule checks flag a missing capture date and a short caption before entering');
+  await a.click('[data-act=bcEnter]'); await W(a, 1800);
   txt = await a.innerText('main');
-  ok(/Entry 1: action.png/.test(txt) && /No capture date/.test(txt) && /full story/.test(txt), 'upload flags a missing capture date and a short caption');
+  ok(/SPA001/.test(txt) && /action\.png/.test(txt) && /No capture date/.test(txt), 'entered by category: Nikki is SPA001, with the flag kept on the entry');
   await a.goto(BASE + '/#/c/' + slug + '/school/pay'); await W(a, 900);
   ok(/\$45/.test(await a.innerText('main')), 'invoice adds the photo: $45');
   await a.setInputFiles('input[data-chg=proofFile]', { name: 'po.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') }); await W(a, 1500);
-  ok(/Proof of payment received/.test(await a.innerText('#pay')), 'proof of payment upload sets the status');
+  ok(/Proof of payment received/.test(await a.innerText('main')), 'proof of payment upload sets the status');
 
   // ---- host sees it all ----
   await h.reload(); await W(h, 1000); await h.click('[data-act=htab][data-k=schools]'); await W(h, 500);

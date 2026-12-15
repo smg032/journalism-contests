@@ -171,8 +171,12 @@ function hostEntries(H) {
   return `<section class="card"><h2>Entries</h2><div class="row"><select data-chg="ecat">${cats.map(c => opt(c.id, c.name, cur.id)).join('')}</select><span class="muted">${plural(list.length, 'entry', 'entries')}</span></div>
     <table class="grid"><thead><tr><th>Number</th><th>Student</th><th>School</th><th>Status</th></tr></thead><tbody>
     ${list.map(({ x, r, w }) => `<tr><td>${esc(x.num)}</td><td>${esc(x.name)}${x.div ? ` <span class="muted">${esc(x.div)}</span>` : ''}</td><td>${esc(r.school)}</td><td>${status(w)}${cur.kind === 'upload' ? (w.uploads || []).map(u => (u.checks || []).map(c => `<div class="flag">${esc(u.name)}: ${esc(c)}</div>`).join('')).join('') + (w.links || []).map(l => `<div><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a></div>`).join('') : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No entries.</td></tr>'}
-    </tbody></table><p class="muted">Judging and results come next.</p></section>`;
+    </tbody></table></section>
+    <section class="card"><h2>Download entries</h2><p class="muted">Saves a zip of the entry files to your computer, in a folder per contest, plus a list of video and other links. Schools keep the originals in their students' portfolios.</p>
+      <div class="row"><select id="dlCat" aria-label="Which contest">${opt('', 'Every contest', '')}${cats.map(c => opt(c.id, c.name, '')).join('')}</select>
+      <button class="btn primary" data-act="dlEntries">Download with names</button><button class="btn" data-act="dlEntries" data-blind="1">Download, numbers only (for judges)</button></div></section>`;
 }
+ACT.dlEntries = async el => { el.disabled = true; try { await downloadEntries(S.data.host.rec.id, $('#dlCat').value, !!el.dataset.blind); } finally { el.disabled = false; } };
 CHG.ecat = el => { S.ui.ecat = el.value; render(); };
 
 /* ----- judges: sign-ups, ties to schools, assignments ----- */

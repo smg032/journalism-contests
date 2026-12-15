@@ -41,12 +41,13 @@ const BASE = 'http://localhost:5180';
   // ---- a school enters ----
   const a = await mk(); await signUp(a, 'Ann Adviser', 'ann@school.example');
   await a.goto(BASE + '/#/c/' + fall + '/school'); await W(a, 900);
-  ok((await a.$$('details.area')).length === 2, 'a long contest list is grouped by area (photo, video)');
   const C = (await api(a, 'contest', { c: fall })).d, cat = n => C.cats.find(x => x.name === n).id;
   let r = await api(a, 'saveReg', { c: C.id, reg: { school: 'Lamar MS', adviser: 'Ann Adviser', email: 'ann@school.example', conf: 'Texas school', roster: [
     { id: 'rowsa0001', cat: cat('Sports Action'), name: 'Jo Diaz', div: 'Beginning' }, { id: 'rowps0001', cat: cat('Photo Story'), name: 'Jo Diaz', div: 'Beginning' }, { id: 'rowvn0001', cat: cat('News'), name: 'Lee Park & Sam Ito', div: 'Advanced' }] } });
   ok(!r.e && r.d.roster.find(x => x.id === 'rowsa0001').div === 'Beginning', 'each entry keeps its division');
   ok(r.d.invoice.total === 1, 'invoice: the 5-photo story is one $1 entry; single photos bill as they upload ($' + r.d.invoice.total + ')');
+  await a.goto(BASE + '/#/c/' + fall + '/school/category'); await W(a, 900);
+  ok((await a.$$('details.area')).length === 2, 'Upload by Category groups a long contest list by area (photo, video)');
   await a.goto(BASE + '/#/c/' + fall + '/school/entries'); await W(a, 900);
   for (let i = 1; i <= 3; i++) { await a.evaluate(() => document.querySelectorAll('details.uadd').forEach(d => { d.open = true; })); await a.setInputFiles('input[data-chg=entryFile][data-row=rowsa0001]', { name: 'action' + i + '.png', mimeType: 'image/png', buffer: png }); await W(a, 1300); }
   ok(!(await a.$('input[data-chg=entryFile][data-row=rowsa0001]')), 'after three photos the upload button goes away (three per student)');

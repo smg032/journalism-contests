@@ -38,77 +38,60 @@ const BASE = 'http://localhost:5180';
   ok(/^mailto:\?bcc=a%40x\.example%2Cb%40y\.example&subject=Will%20you%20judge/.test(mhref || ''), 'Send opens your email with everyone in BCC');
   await h.click('#modal [data-act=askNo]'); await W(300);
 
-  // ---- the library ----
-  await h.goto(BASE + '/#/library'); await W(900); txt = await h.innerText('main');
-  ok(/Sample: Ava Test/.test(txt) && /Sample: 2027 Yearbook/.test(txt), 'the test meet adds a sample library: student folders and a yearbook');
-  await h.fill('form[data-form=libNewFolder] input[name=name]', 'Mia Lopez'); await h.click('form[data-form=libNewFolder] button'); await W(800);
-  await h.setInputFiles('.drop[data-drop=libDrop] input[type=file]', [{ name: 'mia1.png', mimeType: 'image/png', buffer: png() }, { name: 'mia2.png', mimeType: 'image/png', buffer: png() }]); await W(2500);
-  await h.fill('form[data-form=libLink] input[name=url]', 'https://youtu.be/aqz-KE-bpKQ'); await h.fill('form[data-form=libLink] input[name=title]', 'Mia\'s package'); await h.click('form[data-form=libLink] button'); await W(800);
-  ok((await h.$$('.lgrid .litem')).length === 3, 'a student folder holds uploaded photos and a link');
+  // ---- Student Work: the test meet adds sample portfolios and a yearbook ----
+  await h.goto(BASE + '/#/schools/students'); await W(900); txt = await h.innerText('main');
+  ok(/Sample: Ava Test/.test(txt) && /Sample: 2027 Yearbook/.test(txt), 'the test meet adds sample student portfolios and a yearbook');
+  await h.fill('form[data-form=swAdd] input[name=name]', 'Mia Lopez'); await h.click('form[data-form=swAdd] button'); await W(900);
+  await h.setInputFiles('.drop[data-drop=pfDrop] input[type=file]', [{ name: 'mia1.png', mimeType: 'image/png', buffer: png() }, { name: 'mia2.png', mimeType: 'image/png', buffer: png() }]); await W(2500);
+  await h.fill('form[data-form=pfLink] input[name=url]', 'https://youtu.be/aqz-KE-bpKQ'); await h.fill('form[data-form=pfLink] input[name=title]', 'Mia\'s package'); await h.click('form[data-form=pfLink] button'); await W(800);
+  ok((await h.$$('.lgrid .litem')).length === 3, 'a student portfolio holds uploaded photos and a link');
 
-  // ---- the school page is a set of big buttons; entering work is four steps ----
+  // ---- your test school: Upload by Student, with pages cut from the yearbook ----
   await h.goto(BASE + '/#/c/' + slug + '/school'); await W(1200);
-  ok((await h.$$('a.tile')).length >= 5 && !!(await h.$('a.tile[href$="/enter"]')), 'your school page opens with big buttons, Enter students\' work first');
-  await h.click('a.tile[href$="/enter"]'); await W(900);
-  ok(/Who is entering\?/.test(await h.innerText('main')) && !!(await h.$('.person[data-k="Mia Lopez"]')), 'step 1 lists students, including Mia from the library');
-  await h.click('.person[data-k="Mia Lopez"]'); await W(500);
-  ok(/Add Mia Lopez's work/.test(await h.innerText('main')) && /3 in Mia's folder/.test(await h.innerText('main')), 'step 2 knows Mia\'s library folder');
-  await h.setInputFiles('.drop[data-drop=stDrop] input[type=file]', [{ name: 'a.png', mimeType: 'image/png', buffer: png() }, { name: 'b.png', mimeType: 'image/png', buffer: png() }, { name: 'c.png', mimeType: 'image/png', buffer: png() }]); await W(900);
-  ok((await h.$$('.mini-th')).length === 3, 'adding three photos shows three pieces');
-  await h.click('[data-act=stLib]'); await W(900);
-  ok((await h.$$('#modal .pickable')).length === 2, 'From the library opens the student\'s folder, showing only what this contest takes');
-  await h.check('#modal input[name=lp] >> nth=0'); await h.click('[data-act=lpDone]'); await W(500);
-  await h.click('[data-act=stPub]'); await W(900); await h.check('#modal input[name=lp] >> nth=0'); await h.click('[data-act=lpDone]'); await W(2500);
+  ok(!!(await h.$('a.tile[href$="/student"]')) && !!(await h.$('a.tile[href$="/category"]')), 'your test school\'s page offers Upload by Student and Upload by Category');
+  await h.click('a.tile[href$="/student"]'); await W(900);
+  await h.fill('form[data-form=ctAddStudent] input[name=name]', 'Mia Lopez'); await h.click('form[data-form=ctAddStudent] button'); await W(1200);
+  await h.click('a.person:has-text("Mia Lopez")'); await W(900);
+  ok((await h.$$('.ptog')).length === 2, 'Mia\'s two photos are there to pick (the link fits no open contest here)');
+  await h.click('.ptog >> nth=0'); await h.click('.ptog >> nth=1'); await W(300);
+  for (let i = 0; i < 2; i++) { await (await h.$$('.scard select'))[i].selectOption({ label: 'Sports Action' }); await W(300); }
+  await h.click('[data-act=bsPub]'); await W(900); await h.check('#modal input[name=lp] >> nth=0'); await h.click('[data-act=lpDone]'); await W(2500);
   ok((await h.$$('#modal .pg')).length === 12, 'the page picker shows all 12 yearbook pages');
-  await h.click('#modal .pg[data-p="4"]'); await h.click('#modal .pg[data-p="5"]'); await h.click('[data-act=pgDone]'); await W(600);
-  ok(/pp\. 4–5, as a spread/.test(await h.innerText('.minis')), 'pages 4 and 5 become one spread piece');
-  await h.click('[data-act=stStep][data-k=cats]'); await W(600);
-  const pick = async (i, label) => { const sel = (await h.$$('.scard select'))[i]; const v = await sel.$$eval('option', (os, l) => (os.find(o => o.textContent === l) || {}).value, label); await sel.selectOption(v); await W(300); };
-  await h.click('[data-act=stStep][data-k=check]'); await W(400);
-  ok(/Which contest is each piece for/.test(await h.innerText('main')), 'step 3 won\'t move on until every piece has a contest');
-  await pick(0, 'Sports Action'); await pick(1, 'Sports Action'); await pick(2, 'Clubs & Student Life'); await pick(3, 'Academic'); await pick(4, 'Yearbook Spread (traditional)');
-  await h.click('[data-act=stStep][data-k=check]'); await W(500);
-  txt = await h.innerText('main');
-  ok(/Check and enter/.test(txt) && /Sports Action/.test(txt) && /Yearbook Spread/.test(txt) && (await h.$$('.review li')).length === 4, 'step 4 sums it up by contest');
-  await h.click('[data-act=stEnter]'); await W(6000);
-  txt = await h.innerText('main');
-  ok(/Entered/.test(txt) && (await h.$$('.review li')).length === 5 && /SPA001/.test(txt) && /YBT001/.test(txt), 'all five entered, with contestant numbers');
+  await h.click('#modal .pg[data-p="4"]'); await h.click('#modal .pg[data-p="5"]'); await h.click('[data-act=pgDone]'); await W(2500);
+  ok((await h.$$('.scard')).length === 3 && /pp\. 4–5 spread/.test(await h.innerText('.scards')), 'pages 4 and 5 become one spread, saved to Mia\'s portfolio and picked');
+  await (await h.$$('.scard select'))[2].selectOption({ label: 'Yearbook Spread (traditional)' }); await W(300);
+  await h.click('[data-act=bsEnter]'); await W(2500);
   const mine = (await api('myContest', { c: slug })).d, sa = C.cats.find(c => c.name === 'Sports Action').id, yb = C.cats.find(c => c.name === 'Yearbook Spread (traditional)').id;
   const row = id => mine.reg.roster.find(r => r.cat === id && r.name === 'Mia Lopez'), w = id => mine.work[row(id).id] || {};
-  ok(row(sa) && (w(sa).uploads || []).length === 2, 'Mia is entered in Sports Action with two photos (' + (row(sa) || {}).num + ')');
+  ok(row(sa) && (w(sa).uploads || []).length === 2 && /SPA\d+/.test(await h.innerText('main')), 'Mia is entered in Sports Action with two photos (' + (row(sa) || {}).num + ')');
   const sp = (w(yb).uploads || [])[0], spUrl = sp && (await api('fileUrl', { c: slug, path: sp.path })).d.url, spBytes = spUrl && await (await fetch(BASE + spUrl)).arrayBuffer();
   const spDoc = spBytes && await PDFDocument.load(spBytes), sz = spDoc && spDoc.getPage(0).getSize();
-  ok(spDoc && spDoc.getPageCount() === 1 && Math.round(sz.width) === 1224, 'the spread is cut into a one-page PDF two pages wide (' + (sz ? Math.round(sz.width) + 'x' + Math.round(sz.height) : '') + ')');
+  ok(spDoc && spDoc.getPageCount() === 1 && Math.round(sz.width) === 1224, 'the spread is a one-page PDF two pages wide (' + (sz ? Math.round(sz.width) + 'x' + Math.round(sz.height) : '') + ')');
   const lib = (await api('libLoad', {})).d, miaF = lib.folders.find(f => f.name === 'Mia Lopez');
-  ok(lib.items.filter(i => i.folder === miaF.id).length === 7, 'everything added is kept in Mia\'s library folder (' + lib.items.filter(i => i.folder === miaF.id).length + ' items)');
-  await h.click('[data-act=stAnother]'); await W(500);
-  ok(/Who is entering\?/.test(await h.innerText('main')), 'Enter another student starts over at step 1');
+  ok(lib.items.filter(i => i.folder === miaF.id).length === 4, 'Mia\'s portfolio holds her photos, the link and the spread (' + lib.items.filter(i => i.folder === miaF.id).length + ' pieces)');
 
-  // ---- a portfolio from library photos plus new ones (ATPI test meet), on a phone-size screen ----
+  // ---- a portfolio entry from portfolio photos plus new ones (ATPI test meet), on a phone-size screen ----
   await h.setViewportSize({ width: 390, height: 844 });
   await h.goto(BASE + '/#/new'); await W(600); await h.click('.orgtabs [data-k=atpi]'); await W(300);
   await h.click('[data-act=seedTest]'); await W(2500);
   const aslug = h.url().split('/host/')[1], AC = (await api('contest', { c: aslug })).d;
   ok(await h.isVisible('select[data-chg=htabSel]') && !(await h.isVisible('nav.tabs')), 'on a phone, the manager\'s tabs become one menu');
-  await h.goto(BASE + '/#/c/' + aslug + '/school/enter'); await W(1200);
-  await h.click('.person[data-k="Sample: Ben Test"]'); await W(500);
-  await h.click('[data-act=stLib]'); await W(900);
-  for (let i = 0; i < 3; i++) await h.check(`#modal input[name=lp] >> nth=${i}`);
-  await h.click('[data-act=lpDone]'); await W(500);
-  await h.setInputFiles('.drop[data-drop=stDrop] input[type=file]', [{ name: 'p4.png', mimeType: 'image/png', buffer: png() }, { name: 'p5.png', mimeType: 'image/png', buffer: png() }]); await W(800);
-  await h.click('[data-act=stLinkOpen]'); await W(300); await h.fill('#stUrl', 'https://youtu.be/aqz-KE-bpKQ'); await h.fill('#stTitle', 'Game recap'); await h.click('[data-act=stLink]'); await W(400);
-  await h.click('[data-act=stStep][data-k=cats]'); await W(600);
-  const pv = await h.$$eval('#stPortCat option', os => (os.find(o => /^Portfolio/.test(o.textContent)) || {}).value); await h.selectOption('#stPortCat', pv); await h.click('[data-act=stPortAdd]'); await W(400);
-  for (let i = 0; i < 5; i++) { await h.click(`.ptog >> nth=${i}`); await W(250); }
-  ok(/5 of 5 pieces/.test(await h.innerText('.port')) && (await h.$$('.ptog .badge')).length === 5, 'tapping five pieces fills the portfolio, numbered in order');
-  const lsel = (await h.$$('.scard select')).pop(), lv = await lsel.$$eval('option', os => (os.find(o => o.textContent === 'News') || {}).value); await lsel.selectOption(lv); await W(300);
-  await h.click('[data-act=stStep][data-k=check]'); await W(500);
-  await h.click('[data-act=stEnter]'); await W(6000);
-  const am = (await api('myContest', { c: aslug })).d, pc = AC.cats.find(c => /^Portfolio/.test(c.name)).id, nc = AC.cats.find(c => c.name === 'News').id;
-  const prow = am.reg.roster.find(r => r.cat === pc && r.name === 'Sample: Ben Test'), nrow = am.reg.roster.find(r => r.cat === nc && r.name === 'Sample: Ben Test');
-  ok(prow && (am.work[prow.id].uploads || []).length === 5 && /portfolio of 5/.test(await h.innerText('main')), 'the portfolio is entered as one entry with five copied pieces');
+  await h.goto(BASE + '/#/c/' + aslug + '/school/student'); await W(1200);
+  await h.fill('form[data-form=ctAddStudent] input[name=name]', 'Sample: Ben Test'); await h.click('form[data-form=ctAddStudent] button'); await W(1200);
+  await h.goto(BASE + '/#/c/' + aslug + '/school/student/' + encodeURIComponent('Sample: Ben Test')); await W(1200);
+  const pics = await h.$$('.ptog[title$=".png"]'); for (let i = 0; i < 3; i++) { await (await h.$$('.ptog[title$=".png"]'))[i].click(); await W(250); }
+  await h.setInputFiles('.drop[data-drop=bsDrop] input[type=file]', [{ name: 'p4.png', mimeType: 'image/png', buffer: png() }, { name: 'p5.png', mimeType: 'image/png', buffer: png() }]); await W(2000);
+  const pcat = AC.cats.find(c => /^Portfolio/.test(c.name));
+  const n = (await h.$$('.scard select')).length; for (let i = 0; i < n; i++) { await (await h.$$('.scard select'))[i].selectOption(pcat.id); await W(250); }
+  ok(n === 5 && pics.length >= 3, 'five pieces picked: three from the portfolio, two new');
+  await h.click('[data-act=bsLinkOpen]'); await W(300); await h.fill('form[data-form=bsLink] input[name=url]', 'https://youtu.be/aqz-KE-bpKQ'); await h.fill('form[data-form=bsLink] input[name=title]', 'Game recap'); await h.click('form[data-form=bsLink] button'); await W(1200);
+  await (await h.$$('.scard select'))[5].selectOption({ label: 'News' }); await W(300);
+  await h.click('[data-act=bsEnter]'); await W(3000);
+  const am = (await api('myContest', { c: aslug })).d, nc = AC.cats.find(c => c.name === 'News').id;
+  const prow = am.reg.roster.find(r => r.cat === pcat.id && r.name === 'Sample: Ben Test'), nrow = am.reg.roster.find(r => r.cat === nc && r.name === 'Sample: Ben Test');
+  ok(prow && (am.work[prow.id].uploads || []).length === 5 && /5 of 5 pieces/.test(await h.innerText('main')), 'the five pieces become one portfolio entry');
   ok(nrow && (am.work[nrow.id].links || []).length === 1, 'the video link is entered in News');
-  if (process.env.SHOTS) await h.screenshot({ path: process.env.SHOTS + '/phone_done.png', fullPage: true });
+  if (process.env.SHOTS) await h.screenshot({ path: process.env.SHOTS + '/phone_student.png', fullPage: true });
   await h.setViewportSize({ width: 1360, height: 900 });
 
   // ---- judging: assigned isn't released; release, then you judge (never your own school) ----
