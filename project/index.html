@@ -95,6 +95,24 @@ details.area{border:1px solid var(--line);border-radius:var(--r);padding:8px 12p
 p.small{font-size:.88rem;margin:2px 0 6px}.rrow select.div{width:auto;max-width:150px}
 .row.tight input[type=url]{flex:2;min-width:200px}.row.tight input[data-title]{flex:1;min-width:120px}
 table.cats td:nth-child(2) select,table.cats td:nth-child(3) select{min-width:150px}table.cats td:nth-child(4) input{width:70px}td.rules select:not([name=accept]){max-width:220px}
+/* judging */
+.jhead h1{margin:0 0 4px;font-size:1.4rem}.jhead details{margin-top:8px}
+.jwrap{display:grid;grid-template-columns:200px 1fr;gap:14px;align-items:start}
+.jlist{position:sticky;top:10px;max-height:80vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:6px}
+.jitem{display:flex;align-items:center;gap:4px}.jitem button{flex:1;text-align:left;background:none;border:0;padding:6px;border-radius:6px;font:inherit;cursor:pointer}.jitem.on button{background:var(--accent-soft);font-weight:700}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid var(--line);margin-right:6px;vertical-align:middle}.dot.on{background:var(--good);border-color:var(--good)}
+.jentry h2{margin:0}.jtext{font:17px/1.6 Georgia,serif;max-width:720px;background:var(--soft);padding:12px 18px;border-radius:8px}
+.jfig{margin:10px 0}.jfig img{max-width:100%;max-height:70vh;display:block}.jpdf{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px}.jvid{width:100%;max-width:860px;aspect-ratio:16/9;border:0;border-radius:8px;background:#000}
+.pinwrap{position:relative;display:inline-block;cursor:crosshair;max-width:100%}.pin{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:var(--red);color:#fff;font:700 13px/24px system-ui;text-align:center;box-shadow:0 0 0 2px #fff;pointer-events:none}
+ol.pins{margin:6px 0 10px 18px}ol.pins input{width:min(520px,80%)}
+.decide{margin:14px 0;padding:12px;background:var(--soft);border-radius:8px}.btn.big{padding:12px 22px;font-size:1.05rem}.btn.good{background:var(--good);border-color:var(--good);color:#fff}.btn.badb{background:var(--bad);border-color:var(--bad);color:#fff}
+.lib{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chip{display:inline-flex;align-items:center;gap:4px;background:var(--accent-soft);border:1px solid #c9dafc;border-radius:999px;padding:3px 10px;font:inherit;font-size:.9rem;cursor:pointer;margin:2px}
+.chip.tb{background:var(--warn-soft);border-color:#f0d9a8}.chip .x{background:none;border:0;cursor:pointer;font-size:1rem;color:var(--muted)}
+.hjudge{padding:4px 0}.paper.readonly{cursor:default}.checks{display:flex;flex-wrap:wrap;gap:2px 8px}
+tr.split td{background:var(--warn-soft)}tr.out td{color:var(--muted)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:12px}.gallery img{width:100%;height:200px;object-fit:cover;border-radius:8px}.gallery figure{margin:0}
+.fb{padding:4px 0}.tag{display:inline-block;font-size:.8rem;padding:1px 8px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+@media (max-width:760px){.jwrap{grid-template-columns:1fr}.jlist{position:static;max-height:30vh}}
 
 </style>
 </head>
@@ -267,8 +285,60 @@ function photoChecks(cfg, cat, m) {
 }
 
 
+/* ===================== judging ===================== */
+const METHODS = { place: 'Place', rate: 'Rate', rank: 'Rank', screen: 'Screen, then place', select: 'Select finalists, then award', score: 'Score' };
+const twoRounds = m => m === 'screen' || m === 'select';
+/* Judges each entry needs by default: two for a screen (a third breaks a split), three for a UIL-style ranking. */
+const judgesNeeded = (m, cat) => (cat && +cat.need) || (m === 'screen' ? 2 : m === 'rank' ? 3 : 1);
+/* The last level repeats when it is an honorable mention or a merit certificate; places above it go to one entry each. */
+const repeatLast = levels => /honorable|mention|merit|\bhm\b/i.test(levels[levels.length - 1] || '');
+/* After a screen or selection, ordinal levels (1st, Winner, Best of Show) are placed; others (Gold Crown, Pacemaker) are rated. */
+const finalsMode = levels => /\b(1st|first|winner|best of show)\b/i.test(levels[0] || '') ? 'place' : 'rate';
+const modeFor = (method, round, levels) => twoRounds(method) ? (round > 1 ? finalsMode(levels) : 'thumb') : method;
+function levelForScore(avg, cutoffs) { if (avg == null || !cutoffs || !cutoffs.length) return -1; for (let i = 0; i < cutoffs.length; i++) if (avg >= cutoffs[i]) return i; return -1; }
+/* Combine every judge's marks into one line per entry with a proposed award (an index into levels, or -1). */
+function tally(mode, levels, rows, marks, aw) {
+  const L2 = levels.length, by = {}; for (const r of rows) by[r] = [];
+  for (const m of marks) if (by[m.row]) by[m.row].push(m);
+  const maxN = Math.max(1, ...rows.map(r => by[r].length));
+  const out = rows.map(r => {
+    const ms = by[r], o = { row: r, n: ms.length, proposed: -1 };
+    if (mode === 'thumb') { o.up = ms.filter(m => m.thumb > 0).length; o.down = ms.filter(m => m.thumb < 0).length; o.status = !(o.up + o.down) ? 'waiting' : o.up > o.down ? 'advance' : o.down > o.up ? 'out' : 'split'; o.key = o.up - o.down; }
+    else if (mode === 'rate') { const v = ms.map(m => m.level).filter(x => x >= 0).sort((a, b) => a - b), all = ms.filter(m => m.level != null); o.levels = ms.map(m => m.level); o.proposed = v.length && v.length * 2 >= all.length ? v[Math.floor((v.length - 1) / 2)] : -1; o.key = o.proposed < 0 ? -99 : -o.proposed; }
+    else if (mode === 'place') { o.levels = ms.map(m => m.level); o.key = ms.reduce((t, m) => t + (m.level >= 0 ? L2 - m.level : 0), 0); o.best = Math.min(99, ...ms.map(m => m.level >= 0 ? m.level : 99)); }
+    else if (mode === 'rank') { const n = L2, J = Math.max(ms.length, ((aw || {}).judgesFor || {})[r] || maxN); o.ranks = ms.map(m => m.rank || 0); const ranked = o.ranks.filter(x => x > 0); o.sum = ranked.reduce((t, x) => t + x, 0) + (J - ranked.length) * (n + 1); o.firsts = ranked.filter(x => x === 1).length; o.key = -o.sum; }
+    else if (mode === 'score') { const v = ms.map(m => m.score).filter(x => x != null && x !== '' && !isNaN(x)).map(Number); o.scores = v; o.avg = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null; o.key = o.avg == null ? -1e9 : o.avg; o.proposed = levelForScore(o.avg, (aw || {}).cutoffs); }
+    return o;
+  });
+  if (mode === 'place' || mode === 'rank') {
+    out.sort((a, b) => b.key - a.key || (mode === 'place' ? a.best - b.best : b.firsts - a.firsts));
+    const rep = mode === 'place' && repeatLast(levels), single = rep ? L2 - 1 : L2; let k = 0;
+    if (mode === 'place' && maxN === 1) { for (const o of out) o.proposed = o.levels.length ? o.levels[0] : -1; }      // one judge: their call stands
+    else for (const o of out) {
+      const marked = mode === 'place' ? o.key > 0 : o.ranks.some(x => x > 0);
+      if (!marked) continue;
+      if (rep && mode === 'place' && o.best === L2 - 1) { o.proposed = L2 - 1; continue; }
+      if (k < single) o.proposed = k++; else if (rep) o.proposed = L2 - 1;
+    }
+  } else out.sort((a, b) => b.key - a.key);
+  return out;
+}
+/* Sweepstakes: points per award, added up by school. */
+function sweeps(points, finals) {
+  const t = {}; for (const f of finals) if (f.level >= 0 && points[f.level]) { const k = f.school || '?'; t[k] = (t[k] || 0) + (+points[f.level] || 0); }
+  return Object.entries(t).map(([school, pts]) => ({ school, pts })).sort((a, b) => b.pts - a.pts);
+}
+/* Video links that can play inside the judging screen. */
+function embedUrl(u) {
+  let m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/.exec(u || ''); if (m) return 'https://www.youtube-nocookie.com/embed/' + m[1];
+  m = /vimeo\.com\/(?:video\/)?(\d+)/.exec(u || ''); if (m) return 'https://player.vimeo.com/video/' + m[1];
+  m = /drive\.google\.com\/file\/d\/([\w-]+)/.exec(u || ''); if (m) return 'https://drive.google.com/file/d/' + m[1] + '/preview';
+  return '';
+}
 
-const L = { KINDS, AREAS, ACCEPTS, LINK_AREAS, entryWord, billsPerItem, catDates, catOpen, CONFERENCES, pad3, money, catSlug, catDefaults, virtualMeetTemplate, blankTemplate, centralDay, weekday, niceDate, regOpen, windowOpen, promptsOut, windowOver, headlineCount, lineStatus, parseHeadSpec, parseChoiceLine, parseChoices, gradePart1, publicPrompt, assignNumbers, invoiceLines, photoChecks };
+
+
+const L = { METHODS, twoRounds, judgesNeeded, repeatLast, finalsMode, modeFor, levelForScore, tally, sweeps, embedUrl, KINDS, AREAS, ACCEPTS, LINK_AREAS, entryWord, billsPerItem, catDates, catOpen, CONFERENCES, pad3, money, catSlug, catDefaults, virtualMeetTemplate, blankTemplate, centralDay, weekday, niceDate, regOpen, windowOpen, promptsOut, windowOver, headlineCount, lineStatus, parseHeadSpec, parseChoiceLine, parseChoices, gradePart1, publicPrompt, assignNumbers, invoiceLines, photoChecks };
 /* ===== templates.js ===== */
 /* Ready-made contests for each journalism group, built from each group's published rules (checked Dec. 2026).
    Shared by the browser and the server. Hosts can change anything after they create a contest. */
@@ -652,7 +722,7 @@ const cspaCrown = y => {
 };
 const cspaMedalist = y => shell({
   name: 'CSPA Medalist Critiques ' + y, conferences: US,
-  awards: { method: 'score', levels: ['Gold Medalist (800-1,000)', 'Silver Medalist (600-799)', 'Bronze Medalist (below 600)'], rounds: 'Scored against the CSPA critique standards; results have no bearing on Crown judging.' },
+  awards: { method: 'score', max: 1000, cutoffs: [800, 600, 0], levels: ['Gold Medalist (800-1,000)', 'Silver Medalist (600-799)', 'Bronze Medalist (below 600)'], rounds: 'Scored against the CSPA critique standards; results have no bearing on Crown judging.' },
   intro: 'A written critique for CSPA members\' print or online media, with specific advice on how to improve.',
   cats: mk([['', 'Newspaper or Newsmagazine', 'pub'], ['', 'Online News Site', 'online'], ['', 'Magazine', 'pub'], ['', 'Literary-Art Magazine', 'pub'], ['', 'Yearbook', 'pub']], { common: { perSchool: 1, maxPer: 1 } })
 });
@@ -923,12 +993,14 @@ const INP = {};
 const page = (sub, body) => mast(sub) + `<main class="wrap">${body}</main>`;
 const loading = sub => page(sub, '<p class="muted">Loading…</p>');
 
+let renderTok = 0;
 async function render() {
   const fh = Auth.fromHash();
   if (fh) { S.meChecked = false; if (fh.error) setTimeout(() => toast(fh.error + ' Ask for a new link.', 'bad', 8000), 50); else if (fh.type === 'signup') setTimeout(() => toast('Your email is confirmed. You are signed in.'), 50); }
-  const r = route(), app = $('#app');
+  const r = route(), app = $('#app'), tok = ++renderTok;      // a newer render wins if two overlap
   if (r[0] === 'go' || r[0] === 'write') { app.innerHTML = studentView(r); afterStudent(); return; }
   const conf = await Auth.conf().catch(() => ({ ready: true }));
+  if (tok !== renderTok) return;
   if (conf.ready === false) { app.innerHTML = setupView(); return; }
   if (!S.meChecked) { S.meChecked = true; try { S.me = await Api.call('whoami'); } catch (e) { S.me = null; } }
   let html;
@@ -937,11 +1009,15 @@ async function render() {
     else if (r[0] === 'signin') html = signinView();
     else if (r[0] === 'newpw') html = S.me ? newPasswordView() : signinView();
     else if (r[0] === 'new') html = S.me ? newContestView() : signinView('new');
+    else if (r[0] === 'c' && r[2] === 'judge' && r[3]) html = S.me ? await judgeCatView(r[1], r[3]) : signinView('c/' + r[1] + '/judge/' + r[3]);
+    else if (r[0] === 'c' && r[2] === 'judge') html = S.me ? await judgeHomeView(r[1]) : signinView('c/' + r[1] + '/judge');
+    else if (r[0] === 'c' && r[2] === 'results') html = await resultsView(r[1]);
     else if (r[0] === 'c' && r[2] === 'school') html = S.me ? await adviserView(r[1]) : signinView('c/' + r[1] + '/school');
     else if (r[0] === 'c') html = await contestView(r[1]);
     else if (r[0] === 'host') html = S.me ? await hostView(r[1]) : signinView('host/' + r[1]);
     else html = page('', '<p>That page was not found. <a href="#/">Go to the front page.</a></p>');
   } catch (e) { html = page('', `<div class="card warn"><p>${esc(e.message)}</p><p><a href="#/">Front page</a></p></div>`); }
+  if (tok !== renderTok) return;
   app.innerHTML = html;
   afterRender();
 }
@@ -976,7 +1052,7 @@ async function contestView(slug) {
   const d = c.dates, byArea = a => c.cats.filter(x => x.area === a);
   const list = cats => `<ul class="clist">${cats.map(x => `<li><b>${esc(x.name)}</b> <span class="muted">${catFacts(x, c).join(' · ')}</span></li>`).join('')}</ul>`;
   const btn = L.regOpen(c, Api.now()) ? `<a class="btn primary" href="#/c/${esc(slug)}/school">Register your school</a>` : `<a class="btn" href="#/c/${esc(slug)}/school">Your school's page</a>`;
-  return page(esc(c.name), `<section class="hero"><h1>${esc(c.name)}</h1>${c.host ? `<p class="muted">Hosted by ${esc(c.host)}</p>` : ''}${c.intro ? mdLite(c.intro) : ''}<p>${btn}</p></section>
+  return page(esc(c.name), `<section class="hero"><h1>${esc(c.name)}</h1>${c.host ? `<p class="muted">Hosted by ${esc(c.host)}</p>` : ''}${c.intro ? mdLite(c.intro) : ''}<p>${c.released ? `<a class="btn primary" href="#/c/${esc(slug)}/results">See the results</a> ` : ''}${btn} <a class="btn" href="#/c/${esc(slug)}/judge">Judge this contest</a></p></section>
     <section class="card"><h2>Dates</h2><table class="kv">
       <tr><th>Registration deadline</th><td>${esc(L.niceDate(d.regDeadline))}</td></tr>
       <tr><th>Contest window</th><td>${esc(L.niceDate(d.windowStart))} to ${esc(L.niceDate(d.windowEnd))}</td></tr>
@@ -1068,19 +1144,31 @@ document.addEventListener('submit', async e => {
   finally { if (b && document.contains(b)) b.disabled = false; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) ACT.askNo(); });
-window.addEventListener('hashchange', () => { S.ui.page = null; render(); });
+window.addEventListener('hashchange', () => { S.ui.page = null; S.data.jc = null; render(); });
+
+/* ----- public results with a gallery of winning photos and designs ----- */
+async function resultsView(slug) {
+  const R = await Api.call('results', { c: slug });
+  if (!R.released) return page(`<a href="#/c/${esc(slug)}">${esc(R.name)}</a>`, '<section class="card"><h1>Results</h1><p>Results aren\'t posted yet. Check back after judging.</p></section>');
+  const cat = c => `<section class="card"><h2>${esc(c.name)}</h2>
+    ${c.winners.some(w => w.pic) ? `<div class="gallery">${c.winners.filter(w => w.pic).map(w => `<figure><img src="${esc(w.pic)}" alt="${esc(c.name + ', ' + w.award + ': ' + w.name)}" loading="lazy"><figcaption><b>${esc(w.award)}</b> ${esc(w.name)}<br><span class="muted">${esc(w.school)}</span></figcaption></figure>`).join('')}</div>` : ''}
+    <table class="grid small"><tbody>${c.winners.map(w => `<tr><td><b>${esc(w.award)}</b></td><td>${esc(w.name)}${w.div ? ` <span class="muted">${esc(w.div)}</span>` : ''}</td><td>${esc(w.school)}</td></tr>`).join('') || '<tr><td class="muted">No awards.</td></tr>'}</tbody></table></section>`;
+  return page(`<a href="#/c/${esc(slug)}">${esc(R.name)}</a> · Results`, `<section class="hero"><h1>${esc(R.name)}: results</h1></section>
+    ${R.sweeps.length ? `<section class="card"><h2>${esc(R.sweepsName || 'Sweepstakes')}</h2><ol>${R.sweeps.slice(0, 10).map(s => `<li><b>${esc(s.school)}</b> <span class="muted">${s.pts} points</span></li>`).join('')}</ol></section>` : ''}
+    ${R.cats.map(cat).join('') || '<p class="card">No contests have results yet.</p>'}`);
+}
 
 /* ===== host.js ===== */
 /* ---------- Host dashboard: setup, contests, prompts, schools, entries ---------- */
-const HTABS = [['setup', 'Setup'], ['cats', 'Contests'], ['prompts', 'Prompts'], ['schools', 'Schools & invoices'], ['entries', 'Entries']];
+const HTABS = [['setup', 'Setup'], ['cats', 'Contests'], ['prompts', 'Prompts'], ['schools', 'Schools & invoices'], ['entries', 'Entries'], ['judges', 'Judges'], ['results', 'Results']];
 async function hostView(slug) {
   if (!S.data.host || S.data.hostSlug !== slug || S.ui.reload) { S.data.host = await Api.call('hostLoad', { c: slug }); S.data.hostSlug = slug; S.ui.reload = false; S.ui.draft = null; }
   const H = S.data.host, t = S.ui.htab || 'setup';
-  const body = { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries }[t](H);
+  const body = await { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries, judges: hostJudges, results: hostResults }[t](H);
   return page(`<a href="#/c/${esc(H.rec.slug)}">${esc(H.config.name)}</a> · Host`, `
     <nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>${body}`);
 }
-ACT.htab = el => { S.ui.htab = el.dataset.k; S.ui.draft = null; render(); };
+ACT.htab = el => { S.ui.htab = el.dataset.k; S.ui.draft = null; S.ui.jreload = true; render(); };
 const draftCfg = () => (S.ui.draft = S.ui.draft || clone(S.data.host.config));
 
 function hostSetup(H) {
@@ -1102,7 +1190,8 @@ function hostSetup(H) {
     <h3>Awards</h3><p class="muted">How winners are picked. Judging uses this when it opens.</p>
     <div class="grid2">${field('Method', `<select name="awMethod">${[['place', 'Place (1st, 2nd, 3rd…)'], ['rate', 'Rate (Superior, Excellent…)'], ['rank', 'Rank (strict order)'], ['screen', 'Screen, then place'], ['select', 'Select finalists, then winners'], ['score', 'Score with a rubric']].map(([k, l]) => opt(k, l, (c.awards || {}).method)).join('')}</select>`)}
       ${field('Award levels', inp('awLevels', ((c.awards || {}).levels || []).join(', ')), 'Highest first, separated by commas.')}
-      ${field('Points for each level', inp('awPoints', ((c.awards || {}).points || []).join(', ')), 'Optional, for sweepstakes, like 5, 4, 3, 1.')}${field('Sweepstakes award', inp('awSweeps', (c.awards || {}).sweeps || ''), 'Optional, like Blue and Gold Award.')}</div>
+      ${field('Points for each level', inp('awPoints', ((c.awards || {}).points || []).join(', ')), 'Optional, for sweepstakes, like 5, 4, 3, 1.')}${field('Sweepstakes award', inp('awSweeps', (c.awards || {}).sweeps || ''), 'Optional, like Blue and Gold Award.')}
+      ${field('Top score', inp('awMax', (c.awards || {}).max || 100, 'type="number" min="1" class="num"'), 'For scored contests.')}${field('Score cutoffs for each level', inp('awCutoffs', ((c.awards || {}).cutoffs || []).join(', ')), 'For scored contests, highest first, like 800, 600, 0.')}</div>
     ${field('How judging works', `<textarea name="awRounds" rows="2">${esc((c.awards || {}).rounds || '')}</textarea>`)}
     <button class="btn primary">Save setup</button></form>`;
 }
@@ -1111,7 +1200,7 @@ FORM.saveSetup = async (f, d) => {
   const H = S.data.host, c = draftCfg();
   const list = v => String(v || '').split(',').map(s => s.trim()).filter(Boolean);
   Object.assign(c, { name: d.name, intro: d.intro, payGate: d.payGate, conferences: list(d.conferences), divisions: list(d.divisions), schoolFee: +d.schoolFee || 0,
-    awards: { method: d.awMethod, levels: list(d.awLevels), points: list(d.awPoints).map(Number), sweeps: d.awSweeps, rounds: d.awRounds } });
+    awards: { method: d.awMethod, levels: list(d.awLevels), points: list(d.awPoints).map(Number), sweeps: d.awSweeps, rounds: d.awRounds, max: +d.awMax || 100, cutoffs: list(d.awCutoffs).map(Number) } });
   for (const k of Object.keys(c.dates)) c.dates[k] = d['d_' + k] || '';
   Object.assign(c.pay, { payTo: d.payTo, memo: d.memo, address: d.address, note: d.note });
   H.config = await Api.call('saveConfig', { c: H.rec.id, config: c, hostName: d.hostName, hosts: d.hosts });
@@ -1244,6 +1333,104 @@ function hostEntries(H) {
 }
 CHG.ecat = el => { S.ui.ecat = el.value; render(); };
 
+/* ----- judges: sign-ups, ties to schools, assignments ----- */
+async function hostJudges(H) {
+  const G = S.data.hj = S.data.hj && !S.ui.jreload ? S.data.hj : await Api.call('judgingLoad', { c: H.rec.id }); S.ui.jreload = false;
+  const J = G.J, link = `${location.origin}/#/c/${H.rec.slug}/judge`, two = L.twoRounds(G.method), byId = Object.fromEntries(G.judges.map(j => [j.id, j]));
+  const school = id => (G.schools.find(s => s.id === id) || {}).school || '';
+  const jrow = j => `<tr><td><b>${esc(j.name)}</b><br><span class="muted">${esc(j.email)}${j.phone ? ' · ' + esc(j.phone) : ''}</span>${j.bio ? `<br><span class="small">${esc(j.bio)}</span>` : ''}</td>
+    <td>${(j.affil || []).map(school).filter(Boolean).map(esc).join(', ') || '<span class="muted">None</span>'}${j.affilText ? `<br><span class="muted">${esc(j.affilText)}</span>` : ''}
+      <details><summary class="link">Edit ties</summary><div class="checks">${G.schools.map(s => `<label class="check"><input type="checkbox" data-chg="jAffil" data-id="${j.id}" value="${s.id}"${(j.affil || []).includes(s.id) ? ' checked' : ''}> ${esc(s.school)}</label>`).join('')}</div></details></td>
+    <td>${(j.areas || []).length ? j.areas.map(a => esc(L.AREAS[a])).join(', ') : 'Anything'}</td><td>${j.load}</td>
+    <td>${j.signed ? `<button class="link" data-act="openProof" data-path="${esc(j.signed.path)}">Signed</button>` : J.agreement.length ? '<span class="muted">Not yet</span>' : '—'}</td>
+    <td>${j.status === 'approved' ? '<span class="ok">Approved</span>' : `<button class="btn small primary" data-act="jApprove" data-id="${j.id}">Approve</button>`} <button class="link bad" data-act="jRemove" data-id="${j.id}">Remove</button></td></tr>`;
+  const approved = G.judges.filter(j => j.status === 'approved');
+  const crow = c => {
+    const chips = c.judges.map(id => byId[id] ? `<span class="chip">${esc(byId[id].name)}${c.sub[id] ? ` <span class="muted">${c.sub[id].done}/${c.sub[id].of}</span>${c.sub[id].submitted ? ' <b class="ok">✓</b>' : ''}` : ''}<button class="x" data-act="jUnassign" data-cat="${c.id}" data-id="${id}" aria-label="Take ${esc(byId[id].name)} off ${esc(c.name)}">×</button></span>` : '').join('');
+    const tb = c.tiebreak.map(id => byId[id] ? `<span class="chip tb">${esc(byId[id].name)} (tiebreak)<button class="x" data-act="jUntie" data-cat="${c.id}" data-id="${id}" aria-label="Remove tiebreaker">×</button></span>` : '').join('');
+    const reopen = Object.entries(c.sub).filter(([, x]) => x.submitted).map(([id]) => `<button class="link" data-act="jReopen" data-cat="${c.id}" data-id="${id}">Reopen for ${esc((byId[id] || {}).name || 'judge')}</button>`).join(' ');
+    const files = Object.entries(c.sub).flatMap(([id, x]) => (x.files || []).map(f => `<button class="link" data-act="openProof" data-path="${esc(f.path)}">${esc((byId[id] || {}).name || '')}: ${esc(f.name)}</button>`)).join(' ');
+    return `<tr><td><b>${esc(c.name)}</b><br><span class="muted">${plural(c.entries, 'entry', 'entries')}${c.held ? `, ${c.held} held for payment` : ''}${c.round > 1 ? ' · finals' : ''}${c.final ? ' · final' : ''}</span></td>
+      <td>${inp('need', c.need, `type="number" min="1" max="9" class="num" data-chg="jNeed" data-cat="${c.id}" aria-label="Judges per entry for ${esc(c.name)}"`)}</td><td>${c.entries ? (c.uncovered ? `<span class="bad">${c.uncovered} need${c.uncovered === 1 ? 's' : ''} a judge</span>` : '<span class="ok">Covered</span>') : '—'}</td>
+      <td>${chips}${tb}<div class="row tight"><select data-chg="jAssign" data-cat="${c.id}" aria-label="Add a judge to ${esc(c.name)}">${opt('', 'Add a judge…', '')}${approved.filter(j => !c.judges.includes(j.id) && !c.tiebreak.includes(j.id)).map(j => opt(j.id, j.name + ((j.areas || []).length && !j.areas.includes(c.area) ? ' (other area)' : ''), '')).join('')}</select>
+        ${two ? `<select data-chg="jTie" data-cat="${c.id}" aria-label="Add a tiebreaker">${opt('', 'Add a tiebreaker…', '')}${approved.filter(j => !c.judges.includes(j.id) && !c.tiebreak.includes(j.id)).map(j => opt(j.id, j.name, '')).join('')}</select>` : ''}</div>${reopen ? `<div>${reopen}</div>` : ''}${files ? `<div class="small">Uploads: ${files}</div>` : ''}</td>
+      <td>${inp('cdl', c.deadline, `type="date" data-chg="jCatDl" data-cat="${c.id}" aria-label="Deadline for ${esc(c.name)}"`)}</td></tr>`;
+  };
+  return `<section class="card"><h2>Judges</h2>
+    <p>Send judges this link to sign up: <code>${esc(link)}</code> <button class="btn small" data-act="copyLink" data-k="${esc(link)}">Copy</button></p>
+    <form data-form="jSettings"><div class="grid3">${field('Judging due', inp('deadline', J.deadline, 'type="date"'))}${field('Signed agreement due', inp('agreementDue', J.agreementDue, 'type="date"'))}
+      ${field('Judges\' comments go to schools', `<select name="feedback">${opt('with-results', 'With the results', J.feedback)}${opt('never', 'Never (hosts only)', J.feedback)}</select>`)}</div>
+      <label class="check"><input type="checkbox" name="autoApprove"${J.autoApprove ? ' checked' : ''}> Approve judges as soon as they sign up</label>
+      ${field('Comment library', `<textarea name="library" rows="5" placeholder="One comment per line">${esc((J.library || []).join('\n'))}</textarea>`, 'Judges click or drag these onto an entry or a photo.')}
+      <button class="btn primary">Save judging settings</button></form>
+    <h3>Judge agreement</h3><p class="muted">Upload the agreement or contract judges must sign. They download it, sign it and upload it back.</p>
+    <ul class="plain">${J.agreement.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a> <button class="link bad" data-act="agrDel" data-path="${esc(f.path)}">Remove</button></li>`).join('') || '<li class="muted">None yet</li>'}</ul>
+    <label class="btn file">Upload agreement<input type="file" accept="application/pdf,image/*,.doc,.docx" data-chg="agrFile" hidden></label></section>
+    <section class="card"><h2>${plural(G.judges.length, 'judge')}</h2>
+    <div class="scroll"><table class="grid"><thead><tr><th>Judge</th><th>Ties to schools</th><th>Can judge</th><th>Entries</th><th>Agreement</th><th></th></tr></thead><tbody>${G.judges.map(jrow).join('') || '<tr><td colspan="6" class="muted">No judges yet. Share the sign-up link or add one below.</td></tr>'}</tbody></table></div>
+    <form class="row" data-form="jAdd">${inp('email', '', 'type="email" placeholder="Judge\'s email" required aria-label="Judge email"')}${inp('name', '', 'placeholder="Name" aria-label="Judge name"')}<button class="btn">Add judge</button></form></section>
+    <section class="card"><div class="row"><h2 class="grow">Assignments</h2><button class="btn primary" data-act="jAuto">Assign judges automatically</button></div>
+    <p class="muted">Judges never see entries from schools they're tied to. ${two ? 'A tiebreaker sees only the entries the first judges split on.' : ''} Assigning automatically fills each contest until every entry has enough judges, spreading the work evenly.</p>
+    <div class="scroll"><table class="grid"><thead><tr><th>Contest</th><th>Judges per entry</th><th>Coverage</th><th>Judges</th><th>Due</th></tr></thead><tbody>${G.cats.filter(c => c.entries || c.judges.length).map(crow).join('') || '<tr><td colspan="5" class="muted">No entries yet.</td></tr>'}</tbody></table></div></section>`;
+}
+const jre = async p => { await p; S.ui.jreload = true; render(); };
+ACT.copyLink = async el => { try { await navigator.clipboard.writeText(el.dataset.k); toast('Link copied.'); } catch (e) { toast(el.dataset.k); } };
+FORM.jSettings = async (f, d) => { await Api.call('judgingSave', { c: S.data.host.rec.id, settings: { deadline: d.deadline, agreementDue: d.agreementDue, feedback: d.feedback, autoApprove: !!d.autoApprove, library: d.library } }); toast('Judging settings saved.'); S.ui.jreload = true; render(); };
+FORM.jAdd = (f, d) => jre(Api.call('judgeAdd', { c: S.data.host.rec.id, email: d.email, name: d.name }));
+ACT.jApprove = el => jre(Api.call('judgeSet', { c: S.data.host.rec.id, id: el.dataset.id, patch: { status: 'approved' } }));
+ACT.jRemove = async el => { if (!(await ask('Remove this judge? Their assignments are cleared.', 'Remove'))) return; jre(Api.call('judgeSet', { c: S.data.host.rec.id, id: el.dataset.id, patch: { remove: true } })); };
+CHG.jAffil = el => { const id = el.dataset.id, affil = $$(`input[data-chg=jAffil][data-id="${id}"]:checked`).map(x => x.value); jre(Api.call('judgeSet', { c: S.data.host.rec.id, id, patch: { affil } })); };
+const catOf = id => S.data.hj.cats.find(c => c.id === id);
+CHG.jAssign = el => { if (!el.value) return; const c = catOf(el.dataset.cat); jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: c.id, judges: c.judges.concat(el.value) })); };
+ACT.jUnassign = el => { const c = catOf(el.dataset.cat); jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: c.id, judges: c.judges.filter(x => x !== el.dataset.id) })); };
+CHG.jTie = el => { if (!el.value) return; const c = catOf(el.dataset.cat); jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: c.id, tiebreak: c.tiebreak.concat(el.value) })); };
+ACT.jUntie = el => { const c = catOf(el.dataset.cat); jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: c.id, tiebreak: c.tiebreak.filter(x => x !== el.dataset.id) })); };
+CHG.jNeed = el => jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: el.dataset.cat, need: +el.value }));
+CHG.jCatDl = el => jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: el.dataset.cat, deadline: el.value }));
+ACT.jReopen = el => jre(Api.call('reopenJudge', { c: S.data.host.rec.id, cat: el.dataset.cat, judge: el.dataset.id }));
+ACT.jAuto = async () => { const r = await Api.call('autoAssign', { c: S.data.host.rec.id }); toast(`Added ${plural(r.added, 'assignment')}.${r.short.length ? ' Still short: ' + r.short.join('; ') : ''}`, r.short.length ? 'bad' : '', 9000); S.ui.jreload = true; render(); };
+CHG.agrFile = async el => { const f = el.files[0]; if (!f) return; toast('Uploading…'); await uploadFile(f, { c: S.data.host.rec.id, kind: 'agreement' }); S.ui.jreload = true; toast('Agreement uploaded.'); render(); };
+ACT.agrDel = el => jre(Api.call('judgingSave', { c: S.data.host.rec.id, settings: { removeAgreement: el.dataset.path } }));
+
+/* ----- results: combine the judges' marks, approve, release ----- */
+async function hostResults(H) {
+  const R = S.data.hr = await Api.call('resultsLoad', { c: H.rec.id, cat: S.ui.rcat || '' }); S.ui.rcat = R.cat.id;
+  const lv = R.levels, two = L.twoRounds(R.method), markTxt = m => m.who + ': ' + (m.thumb ? (m.thumb > 0 ? 'up' : 'down') : m.level != null && m.level >= 0 ? lv[m.level] : m.rank ? '#' + m.rank : m.score != null ? m.score : m.level === -1 ? 'no award' : '—');
+  const who = o => `${esc(o.num)}</td><td>${esc(o.name)}${o.div ? ` <span class="muted">${esc(o.div)}</span>` : ''}</td><td>${esc(o.school)}`;
+  const comments = o => o.marks.filter(m => m.comment).map(m => `<div class="small"><b>${esc(m.who)}:</b> ${esc(m.comment)}</div>`).join('');
+  let body = '';
+  if (two && R.round === 1) {
+    const sp = R.screen.filter(o => o.status === 'split').length, wait = R.screen.filter(o => o.status === 'waiting').length;
+    body = `<h3>${R.method === 'select' ? 'Selecting finalists' : 'Screening'}</h3><p class="muted">${R.screen.filter(o => o.status === 'advance').length} advancing, ${sp} split, ${wait} waiting for judges. ${sp ? 'Add a tiebreaker on the Judges tab, or check the splits you want to keep.' : ''}</p>
+      <table class="grid"><thead><tr><th>Advance</th><th>Number</th><th>Student</th><th>School</th><th>Votes</th><th>Status</th></tr></thead><tbody>
+      ${R.screen.map(o => `<tr class="${o.status}"><td><input type="checkbox" class="adv" value="${o.row}"${o.status === 'advance' ? ' checked' : ''} aria-label="Advance ${esc(o.num)}"></td><td>${who(o)}</td><td>${o.marks.map(markTxt).join(', ') || '—'}${comments(o)}</td><td>${{ advance: '<span class="ok">Advances</span>', out: 'Out', split: '<b class="bad">Split</b>', waiting: '<span class="muted">Waiting</span>' }[o.status]}</td></tr>`).join('')}</tbody></table>
+      <button class="btn primary" data-act="rFinals">Send checked entries to the finals</button>`;
+  } else if (R.results) {
+    const fin = R.final ? Object.fromEntries(R.final.list.map(x => [x.row, x.level])) : null;
+    body = `${two ? `<p class="muted">Finals: ${plural(R.results.length, 'entry', 'entries')}. <button class="link" data-act="rBack">Back to ${R.method === 'select' ? 'selection' : 'screening'}</button></p>` : ''}
+      <table class="grid"><thead><tr><th>Number</th><th>Student</th><th>School</th><th>Judges</th><th>${R.mode === 'rank' ? 'Rank total' : R.mode === 'score' ? 'Average' : R.mode === 'place' ? 'Points' : ''}</th><th>Award</th></tr></thead><tbody>
+      ${R.results.map(o => `<tr><td>${who(o)}</td><td>${o.marks.map(markTxt).join(', ') || '<span class="muted">Not judged yet</span>'}${comments(o)}</td><td>${R.mode === 'rank' ? o.sum : R.mode === 'score' ? (o.avg == null ? '—' : o.avg) : R.mode === 'place' ? o.key : ''}</td>
+        <td><select class="award" data-row="${o.row}"${fin ? ' disabled' : ''} aria-label="Award for ${esc(o.num)}">${opt('-1', 'No award', String(fin ? (fin[o.row] ?? -1) : o.proposed))}${lv.map((l, k) => opt(String(k), l, String(fin ? (fin[o.row] ?? -1) : o.proposed))).join('')}</select></td></tr>`).join('')}</tbody></table>
+      ${R.final ? `<p class="ok">Approved ${esc(new Date(R.final.at).toLocaleString())}.</p><button class="btn" data-act="rUndo">Change these results</button>` : `<p class="muted">The awards are proposed from the judges' marks. Change any you need, then approve.</p><button class="btn primary" data-act="rApprove">Approve ${esc(R.cat.name)} results</button>`}`;
+  }
+  const pub = `${location.origin}/#/c/${H.rec.slug}/results`;
+  return `<section class="card"><h2>Results</h2>
+    <div class="row"><select data-chg="rcat" aria-label="Contest">${R.cats.map(c => opt(c.id, (c.final ? '✓ ' : '') + c.name + (c.round > 1 ? ' (finals)' : ''), R.cat.id)).join('')}</select>
+      <span class="muted">${R.cats.filter(c => c.final).length} of ${R.cats.length} approved${R.held ? ` · ${R.held} held for payment` : ''}</span></div>
+    ${body}</section>
+    <section class="card"><h2>Release</h2><label class="check"><input type="checkbox" data-chg="rRelease"${R.released ? ' checked' : ''}> Results are public${R.feedback === 'with-results' ? ', and schools can read the judges\' comments' : ''}</label>
+      <p>Results page: <a href="#/c/${esc(H.rec.slug)}/results">${esc(pub)}</a>. Only approved contests show, with a gallery of winning photos and designs.</p>
+      <button class="btn" data-act="rCsv">Download approved results (CSV)</button>
+      ${R.sweeps.length ? `<h3>Sweepstakes</h3><table class="grid small"><thead><tr><th>School</th><th>Points</th></tr></thead><tbody>${R.sweeps.map(s => `<tr><td>${esc(s.school)}</td><td>${s.pts}</td></tr>`).join('')}</tbody></table>` : ''}</section>`;
+}
+CHG.rcat = el => { S.ui.rcat = el.value; render(); };
+ACT.rFinals = async () => { const rows = $$('input.adv:checked').map(x => x.value); if (!rows.length) { toast('Check at least one entry.'); return; } await Api.call('startFinals', { c: S.data.host.rec.id, cat: S.ui.rcat, rows }); toast(plural(rows.length, 'entry', 'entries') + ' sent to the finals. Judges now see them.'); render(); };
+ACT.rBack = async () => { if (!(await ask('Go back to screening? Finals marks are kept but the finals list is cleared.', 'Go back'))) return; await Api.call('startFinals', { c: S.data.host.rec.id, cat: S.ui.rcat, rows: [] }); render(); };
+ACT.rApprove = async () => { const list = $$('select.award').map(s => ({ row: s.dataset.row, level: +s.value })).filter(x => x.level >= 0); await Api.call('finalize', { c: S.data.host.rec.id, cat: S.ui.rcat, list }); toast('Results approved.'); render(); };
+ACT.rUndo = async () => { await Api.call('finalize', { c: S.data.host.rec.id, cat: S.ui.rcat, undo: true }); render(); };
+CHG.rRelease = async el => { await Api.call('judgingSave', { c: S.data.host.rec.id, settings: { released: el.checked } }); toast(el.checked ? 'Results released.' : 'Results hidden again.'); };
+ACT.rCsv = async () => { const r = await Api.call('results', { c: S.data.host.rec.id, preview: true }); if (!r.released) { toast('Release the results first, or approve some contests.'); return; } const out = [['Contest', 'Award', 'Number', 'Student', 'School']]; for (const c of r.cats) for (const w of c.winners) out.push([c.name, w.award, w.num, w.name, w.school]); csv('results.csv', out); };
+
 /* ===== adviser.js ===== */
 /* ---------- Advisers: register, roster, invoice, payment, run timed contests, upload entries ---------- */
 async function adviserView(slug) {
@@ -1260,6 +1447,7 @@ async function adviserView(slug) {
   const S2 = (title, body, id) => `<section class="card" id="${id || ''}"><h2>${title}</h2>${body}</section>`;
   return page(`<a href="#/c/${esc(c.slug)}">${esc(c.name)}</a> · ${esc(reg.school)}${hostLink}`, `
     <div class="status ${c.status}">${{ registration: `Registration is open until ${esc(L.niceDate(c.dates.regDeadline))}.`, closed: `Registration is closed. The contest window opens ${esc(L.niceDate(c.dates.windowStart))}.`, window: `The contest window is open until ${esc(L.niceDate(c.dates.windowEnd))}.${locked ? '' : ` You can still add or drop entries until ${esc(L.niceDate(c.dates.regDeadline))}.`}`, over: 'The contest window has closed.' }[c.status]}</div>
+    ${A.results ? S2('Results', resultsPanel(A), 'results') : ''}
     ${open || c.status === 'over' ? S2('Contest window', windowPanel(A), 'window') : ''}
     ${S2('Students and contestant numbers', `<form data-form="saveRoster">${rosterEditor(c, reg.roster, !locked)}${locked ? '<p class="muted">Entries are locked. Email the host to make changes.</p>' : '<button class="btn primary">Save students</button>'}</form>`, 'students')}
     ${S2('Invoice and payment', payPanel(A), 'pay')}
@@ -1433,6 +1621,14 @@ setInterval(async () => {
     for (const b of boxes) b.outerHTML = sessionPanel(live.find(s => s.id === b.dataset.ses), A.reg);      // only the live tables change; typing elsewhere is kept
   } catch (e) { /* keep the old view */ }
 }, 1000);
+
+/* ----- results and the judges' comments, once the host releases them ----- */
+function resultsPanel(A) {
+  const rs = A.results || [];
+  return `<p><a href="#/c/${esc(A.contest.slug)}/results">See every winner</a></p><table class="grid"><thead><tr><th>Number</th><th>Student</th><th>Contest</th><th>Award</th></tr></thead><tbody>
+    ${rs.map(r => `<tr><td>${esc(r.num)}</td><td>${esc(r.name)}</td><td>${esc(r.catName)}</td><td>${r.award ? `<b>${esc(r.award)}</b>` : r.final ? '—' : '<span class="muted">Not final yet</span>'}</td></tr>
+      ${r.feedback.length ? `<tr class="sub"><td colspan="4">${r.feedback.map(f => `<div class="fb"><b>${esc(f.who)}${f.round > 1 ? ' (finals)' : ''}:</b> ${esc(f.comment || '')}${f.pins.length ? `<ol class="pins">${f.pins.map(p => `<li>${esc(p.t || '(pin)')}</li>`).join('')}</ol>` : ''}</div>`).join('')}</td></tr>` : ''}`).join('')}</tbody></table>`;
+}
 
 /* ===== student.js ===== */
 /* ---------- Students: join with a code, then write, headline or copy edit on the site ---------- */
@@ -1610,6 +1806,176 @@ function textBox(paper, m, p, stamp) {
   box.addEventListener('blur', commit);
 }
 window.addEventListener('beforeunload', e => { if (STU.dirty && STU.data && !STU.data.submitted) { save(false); e.preventDefault(); e.returnValue = ''; } });
+
+/* ===== judge.js ===== */
+/* ---------- Judges: sign up, agreement, assignments, and the blind judging screen ---------- */
+async function judgeHomeView(slug) {
+  const H = S.data.jh = await Api.call('judgeHome', { c: slug }), c = H.contest, j = H.judge;
+  const crumb = `<a href="#/c/${esc(c.slug)}">${esc(c.name)}</a> · Judges`;
+  if (!j || S.ui.jEdit) return page(crumb, `<form class="card narrow" data-form="judgeSignup"><h1>${j ? 'Your judge profile' : 'Judge ' + esc(c.name)}</h1>
+    <p class="muted">Judging is blind: you'll see contestant numbers, never names or schools. Tell the host which schools you're tied to so you never judge them.</p>
+    <div class="grid2">${field('Your name', inp('name', (j && j.name) || H.me.name || '', 'required'))}${field('Cell phone', inp('phone', (j && j.phone) || '', 'type="tel"'))}</div>
+    ${field('Schools you have ties to', H.schools.length ? `<div class="checks">${H.schools.map(s => `<label class="check"><input type="checkbox" name="affil" value="${esc(s.id)}"${j && (j.affil || []).includes(s.id) ? ' checked' : ''}> ${esc(s.school)}</label>`).join('')}</div>` : '<p class="muted">No schools have registered yet.</p>', 'Where you teach or taught, where your children go, schools you advise or coach.')}
+    ${field('Other ties', inp('affilText', (j && j.affilText) || '', 'placeholder="Schools not listed yet"'))}
+    ${field('What you can judge', `<div class="checks">${H.areas.map(a => `<label class="check"><input type="checkbox" name="areas" value="${a}"${j && (j.areas || []).includes(a) ? ' checked' : ''}> ${esc(L.AREAS[a])}</label>`).join('')}</div>`, 'Leave all unchecked if you can judge anything.')}
+    ${field('Your background', `<textarea name="bio" rows="2">${esc((j && j.bio) || '')}</textarea>`, 'For the host: where you work and what you\'ve judged before.')}
+    ${field('Notes for the host', `<textarea name="notes" rows="2">${esc((j && j.notes) || '')}</textarea>`)}
+    <label class="check"><input type="checkbox" name="agree" required${j && j.agree ? ' checked' : ''}> I'll keep entries confidential, judge only the work in front of me, and tell the host if I recognize a student.</label>
+    <div class="row"><button class="btn primary">${j ? 'Save' : 'Sign up to judge'}</button>${j ? '<button type="button" class="link" data-act="jEditOff">Cancel</button>' : ''}</div></form>`);
+  const ag = H.agreement.length ? `<section class="card"><h2>Judge agreement</h2><p>${H.agreementDue ? `Due ${esc(L.niceDate(H.agreementDue))}. ` : ''}Download it, sign it and upload the signed copy.</p>
+    <div class="row">${H.agreement.map(f => `<a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">Download ${esc(f.name)}</a>`).join('')}
+    <label class="btn file">${j.signed ? 'Replace signed copy' : 'Upload signed copy'}<input type="file" accept="application/pdf,image/*" data-chg="jSigned" hidden></label></div>
+    ${j.signed ? `<p class="ok">Signed copy received: ${esc(j.signed.name)}</p>` : '<p class="muted">Not uploaded yet.</p>'}</section>` : '';
+  const list = (H.cats || []).map(x => `<tr><td><a href="#/c/${esc(c.slug)}/judge/${esc(x.id)}">${esc(x.name)}</a>${x.tiebreak ? ' <span class="tag">tiebreaker</span>' : ''}${x.round > 1 ? ' <span class="tag">finals</span>' : ''}</td>
+    <td>${x.done} of ${x.count}</td><td>${x.deadline ? esc(L.niceDate(x.deadline)) : '—'}</td><td>${x.final ? 'Final' : x.submitted ? '<span class="ok">Turned in</span>' : x.count ? 'In progress' : 'Nothing yet'}</td></tr>`).join('');
+  return page(crumb, `<section class="card"><h1>Judging: ${esc(c.name)}</h1>
+    ${j.status !== 'approved' ? '<div class="status closed">Thanks for signing up. The host will approve you and assign contests.</div>' : H.deadline ? `<p>Judging is due <b>${esc(L.niceDate(H.deadline))}</b>.</p>` : ''}
+    <p class="muted">Signed in as ${esc(j.email)}. <button class="link" data-act="jEditOn">Edit your profile and school ties</button></p></section>${ag}
+    ${j.status === 'approved' ? `<section class="card"><h2>Your contests</h2>${list ? `<table class="grid"><thead><tr><th>Contest</th><th>Decided</th><th>Due</th><th>Status</th></tr></thead><tbody>${list}</tbody></table>` : '<p class="muted">The host hasn\'t assigned you a contest yet.</p>'}</section>` : ''}`);
+}
+ACT.jEditOn = () => { S.ui.jEdit = true; render(); };
+ACT.jEditOff = () => { S.ui.jEdit = false; render(); };
+FORM.judgeSignup = async f => {
+  const v = n => $$(`input[name=${n}]:checked`, f).map(x => x.value), d = Object.fromEntries(new FormData(f));
+  await Api.call('judgeSignup', { c: S.data.jh.contest.id, judge: { name: d.name, phone: d.phone, affil: v('affil'), affilText: d.affilText, areas: v('areas'), bio: d.bio, notes: d.notes, agree: !!d.agree } });
+  S.ui.jEdit = false; toast('Saved.'); render();
+};
+CHG.jSigned = async el => { const f = el.files[0]; if (!f) return; toast('Uploading…'); await uploadFile(f, { c: S.data.jh.contest.id, kind: 'signed' }); toast('Signed copy received.'); render(); };
+
+/* ----- the judging screen ----- */
+const MODEWORDS = { thumb: 'Give each entry a thumbs up or down.', rate: 'Give each entry a rating, or no award.', place: 'Place the best entries. Places above honorable mention go to one entry each.', rank: 'Rank the best entries in order, with no ties.', score: 'Score each entry.' };
+async function judgeCatView(slug, catId) {
+  if (!S.data.jc || S.data.jcKey !== slug + '/' + catId || S.ui.reload) { S.data.jc = await Api.call('judgeCat', { c: slug, cat: catId }); S.data.jcKey = slug + '/' + catId; S.ui.reload = false; S.ui.ji = 0; S.ui.jsel = {}; }
+  const J = S.data.jc, es = J.entries, i = Math.min(S.ui.ji || 0, Math.max(0, es.length - 1)), e = es[i];
+  const done = es.filter(x => mDone(J, J.marks[x.row])).length, word = J.method === 'select' && J.mode === 'thumb' ? 'Finalist or not.' : MODEWORDS[J.mode];
+  const head = `<section class="card jhead"><div class="row"><div class="grow"><h1>${esc(J.cat.name)}${J.round > 1 ? ' · finals' : ''}${J.tiebreak ? ' · tiebreaker' : ''}</h1>
+      <p class="muted">${esc(word)} ${J.deadline ? `Due ${esc(L.niceDate(J.deadline))}.` : ''} ${done} of ${es.length} decided.${J.submitted ? ' <b class="ok">Turned in.</b>' : !J.open ? ' <b class="bad">Closed.</b>' : ''}</p></div>
+      <div class="row tight"><button class="btn" data-act="jPrint" data-k="all">Print packet</button><button class="btn" data-act="jPrint" data-k="sel">Print checked (${Object.values(S.ui.jsel).filter(Boolean).length})</button>
+      ${J.open ? `<label class="btn file">Upload judged work<input type="file" accept="application/pdf,image/*,.doc,.docx,.txt" data-chg="jResult" hidden></label><button class="btn primary" data-act="jSubmit">Turn in</button>` : ''}</div></div>
+      ${J.files.length ? `<p class="muted">Your uploads: ${J.files.map(f => `<button class="link" data-act="jOpenMine" data-path="${esc(f.path)}">${esc(f.name)}</button>`).join(', ')}</p>` : ''}
+      ${J.prompt ? `<details><summary>Prompt${J.prompt.notes ? ' and judge notes' : ''}</summary>${mdLite(J.prompt.text || '')}${J.prompt.notes ? `<h3>Notes for judges</h3>${mdLite(J.prompt.notes)}` : ''}</details>` : ''}</section>`;
+  if (!e) return page(`<a href="#/c/${esc(slug)}/judge">Judging</a>`, head + '<p class="card">No entries for you here yet.</p>');
+  const side = `<nav class="jlist">${es.map((x, k) => `<div class="jitem${k === i ? ' on' : ''}"><input type="checkbox" data-chg="jSel" data-row="${x.row}"${S.ui.jsel[x.row] ? ' checked' : ''} aria-label="Include ${esc(x.num)} in packet"><button data-act="jGo" data-k="${k}"><span class="dot ${mDone(J, J.marks[x.row]) ? 'on' : ''}"></span>${esc(x.num)}${markBadge(J, J.marks[x.row])}</button></div>`).join('')}</nav>`;
+  const m = J.marks[e.row] || {};
+  return page(`<a href="#/c/${esc(slug)}/judge">Judging</a> · ${esc(J.contest || '')}`, head + `<div class="jwrap">${side}<section class="card jentry">
+    <div class="row"><h2 class="grow">${esc(e.num)}${e.div ? ` <span class="muted">${esc(e.div)}</span>` : ''}</h2><button class="btn small" data-act="jStep" data-k="-1"${i ? '' : ' disabled'}>Previous</button><button class="btn small" data-act="jStep" data-k="1"${i < es.length - 1 ? '' : ' disabled'}>Next</button></div>
+    ${entryBody(J, e, m)}
+    <div class="decide">${decideHtml(J, e, m)}</div>
+    <h3>Comments ${J.open ? '<span class="muted">(saved as you type)</span>' : ''}</h3>
+    ${J.library.length && J.open ? `<div class="lib">${J.library.map((t, k) => `<button class="chip" draggable="true" data-act="libAdd" data-k="${k}" title="Click to add, or drag onto the comments or a photo">${esc(t)}</button>`).join('')}</div>` : ''}
+    <textarea id="jcomment" rows="5" data-inp="jComment" ${J.open ? '' : 'disabled'} placeholder="What works, and what would make it stronger">${esc(m.comment || '')}</textarea>
+    ${J.cat.kind === 'writing' && J.open ? '<p class="muted"><button class="link" data-act="jQuote">Comment on the words I highlighted</button></p>' : ''}
+    <p class="muted" id="jsaved"></p></section></div>`);
+}
+const mDone = (J, m) => !!m && (J.mode === 'thumb' ? m.thumb === 1 || m.thumb === -1 : J.mode === 'rate' || J.mode === 'place' ? m.level != null : J.mode === 'rank' ? m.rank != null : m.score != null && m.score !== '');
+function markBadge(J, m) {
+  if (!m) return '';
+  if (J.mode === 'thumb') return m.thumb === 1 ? ' <b class="ok">up</b>' : m.thumb === -1 ? ' <b class="bad">down</b>' : '';
+  if ((J.mode === 'place' || J.mode === 'rate') && m.level >= 0) return ` <b>${esc(J.levels[m.level])}</b>`;
+  if (J.mode === 'rank' && m.rank > 0) return ` <b>#${m.rank}</b>`;
+  if (J.mode === 'score' && m.score != null) return ` <b>${m.score}</b>`;
+  return '';
+}
+function entryBody(J, e, m) {
+  const k = J.cat.kind, d = e.data || {};
+  if (k === 'inperson') return '<p class="muted">Judged in person. Record your decision here.</p>';
+  if (e.paper || (k === 'upload')) return filesHtml(J, e, m) || '<p class="muted">Nothing was sent in for this entry.</p>';
+  if (!e.turnedIn && !Object.keys(d).length) return '<p class="muted">This student hasn\'t turned anything in.</p>';
+  if (k === 'writing') return `<article class="jtext" id="jtext">${esc(d.text || '').split(/\n{2,}|\n/).map(pp => pp.trim() ? `<p>${pp}</p>` : '').join('')}</article><p class="muted">${plural((String(d.text || '').match(/\S+/g) || []).length, 'word')}</p>`;
+  if (k === 'headline') { const st = (J.prompt || {}).stories || []; return st.map((s, si) => `<h3>Story ${si + 1}: ${esc(s.spec)}</h3>${(s.lines || []).map((l, li) => { const v = ((d.heads || [])[si] || [])[li] || '', ls = L.lineStatus(v, l.min, l.max); return `<div class="hjudge"><span class="muted">${esc(l.label)}</span> <b>${esc(v) || '<span class="muted">(blank)</span>'}</b> <span class="cnt ${ls.state}">${esc(ls.label)}</span></div>`; }).join('')}`).join('') || '<p class="muted">No stories in the prompt.</p>'; }
+  if (k === 'copyedit') {
+    const pt = (J.prompt || {}).parts || {}, t = J.ui = J.ui || {}, part = t.part || 2, mk = d['p' + part] || { strokes: [], texts: [], stamps: [] };
+    return `<p>Part 1: <b>${e.part1 ? e.part1.right + ' of ' + e.part1.of : '—'}</b> correct (graded automatically).</p>
+      <div class="ptabs">${[2, 3].map(n => `<button class="tab${n === part ? ' on' : ''}" data-act="jPart" data-k="${n}">Part ${n}</button>`).join('')}</div>
+      <div class="twocol"><div class="paperwrap"><div class="paper readonly"><div class="ptext">${mdLite(pt['p' + part] || '')}</div><svg class="marks" xmlns="http://www.w3.org/2000/svg">${marksSvg(Object.assign({ strokes: [], texts: [], stamps: [] }, mk))}</svg></div></div>
+      <section class="sheet"><h3>Answer key</h3>${mdLite(pt['key' + part] || '_No key entered._')}</section></div>`;
+  }
+  return '';
+}
+function filesHtml(J, e, m) {
+  const pins = m.pins || [];
+  const one = f => /^image\//.test(f.type) ? `<figure class="jfig"><div class="pinwrap" data-file="${esc(f.path)}" data-act="${J.open ? 'jPin' : ''}">${f.url ? `<img src="${esc(f.url)}" alt="${esc(f.label)}">` : ''}${pins.filter(p => p.f === f.path).map(p => `<span class="pin" style="left:${p.x}%;top:${p.y}%">${pins.indexOf(p) + 1}</span>`).join('')}</div>
+      <figcaption>${esc(f.label)}${f.caption ? ': ' + esc(f.caption) : ''}${f.taken ? ` <span class="muted">taken ${esc(f.taken)}</span>` : ''}${J.open ? ' <span class="muted">Click the photo to pin a comment.</span>' : ''}</figcaption></figure>`
+    : /pdf/.test(f.type) ? `<figure class="jfig"><iframe src="${esc(f.url)}" title="${esc(f.label)}" class="jpdf"></iframe><figcaption>${esc(f.label)} <a href="${esc(f.url)}" target="_blank" rel="noopener">Open in a new tab</a></figcaption></figure>`
+    : `<p><a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">Open ${esc(f.label)}</a></p>`;
+  const link = l => `<figure class="jfig">${l.embed ? `<iframe src="${esc(l.embed)}" class="jvid" title="${esc(l.title || 'Video')}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>` : ''}
+    <figcaption>${esc(l.title || 'Link')} <a href="${esc(l.url)}" target="_blank" rel="noopener">${l.embed ? 'Open on its site' : 'Open the entry'}</a>${l.caption ? '<br>' + esc(l.caption) : ''}</figcaption></figure>`;
+  const pinList = pins.length ? `<ol class="pins">${pins.map((p, k) => `<li><input value="${esc(p.t)}" data-inp="pinText" data-k="${k}" placeholder="Comment for pin ${k + 1}" ${J.open ? '' : 'disabled'} aria-label="Comment for pin ${k + 1}">${J.open ? `<button class="link bad" data-act="pinDel" data-k="${k}">Remove</button>` : ''}</li>`).join('')}</ol>` : '';
+  return e.files.map(one).join('') + e.links.map(link).join('') + pinList;
+}
+function decideHtml(J, e, m) {
+  const dis = J.open ? '' : ' disabled';
+  if (J.mode === 'thumb') { const sel = J.method === 'select'; return `<div class="row"><button class="btn big${m.thumb === 1 ? ' good' : ''}" data-act="jThumb" data-k="1"${dis}>${sel ? 'Finalist' : 'Thumbs up'}</button><button class="btn big${m.thumb === -1 ? ' badb' : ''}" data-act="jThumb" data-k="-1"${dis}>${sel ? 'Not a finalist' : 'Thumbs down'}</button><span class="muted">Keys: U and D, arrows to move</span></div>`; }
+  if (J.mode === 'rate') return `<div class="row wrap">${J.levels.map((l, k) => `<label class="check"><input type="radio" name="lvl" data-chg="jLevel" value="${k}"${m.level === k ? ' checked' : ''}${dis}> ${esc(l)}</label>`).join('')}<label class="check"><input type="radio" name="lvl" data-chg="jLevel" value="-1"${m.level === -1 ? ' checked' : ''}${dis}> No award</label></div>`;
+  if (J.mode === 'place') {
+    const used = {}; for (const [row, x] of Object.entries(J.marks)) if (x.level >= 0 && row !== e.row) used[x.level] = (used[x.level] || 0) + 1;
+    const rep = L.repeatLast(J.levels);
+    return `<label class="mini">Award<select data-chg="jLevel"${dis}>${opt('', 'Not placed', m.level == null || m.level < 0 ? '' : 'x')}${J.levels.map((l, k) => opt(String(k), l + (used[k] && !(rep && k === J.levels.length - 1) ? ' (already given)' : ''), m.level === k ? String(k) : '')).join('')}</select></label>`;
+  }
+  if (J.mode === 'rank') { const n = J.levels.length, used = new Set(Object.entries(J.marks).filter(([row, x]) => row !== e.row && x.rank > 0).map(([, x]) => x.rank)); return `<label class="mini">Rank<select data-chg="jRank"${dis}>${opt('0', 'Not ranked', String(m.rank || 0))}${Array.from({ length: n }, (_, k) => opt(String(k + 1), (k + 1) + (used.has(k + 1) ? ' (taken)' : ''), String(m.rank || 0))).join('')}</select></label>`; }
+  if (J.mode === 'score') return `<label class="mini">Score (0 to ${J.max})<input type="number" min="0" max="${J.max}" class="num" data-inp="jScore" value="${m.score == null ? '' : m.score}"${dis}></label>`;
+  return '';
+}
+const curE = () => S.data.jc.entries[Math.min(S.ui.ji || 0, S.data.jc.entries.length - 1)];
+const curM = () => { const J = S.data.jc, e = curE(); return (J.marks[e.row] = J.marks[e.row] || { comment: '', pins: [] }); };
+let jTimer = 0;
+function jSave(now) {
+  const J = S.data.jc, e = curE(), m = curM(), s = $('#jsaved'); if (s) s.textContent = 'Saving…';
+  clearTimeout(jTimer); jTimer = setTimeout(async () => {
+    try { await Api.call('judgeMark', { c: S.data.jcKey.split('/')[0], cat: J.cat.id, row: e.row, mark: m }); const t = $('#jsaved'); if (t) t.textContent = 'Saved.'; }
+    catch (err) { toast(err.message, 'bad', 7000); }
+  }, now ? 0 : 700);
+}
+ACT.jGo = el => { S.ui.ji = +el.dataset.k; render(); };
+ACT.jStep = el => { S.ui.ji = Math.max(0, Math.min(S.data.jc.entries.length - 1, (S.ui.ji || 0) + +el.dataset.k)); render(); };
+ACT.jThumb = el => { curM().thumb = +el.dataset.k; jSave(true); if ((S.ui.ji || 0) < S.data.jc.entries.length - 1) S.ui.ji++; render(); };
+CHG.jLevel = el => { curM().level = el.value === '' ? null : +el.value; jSave(true); render(); };
+CHG.jRank = el => { curM().rank = +el.value || null; jSave(true); render(); };
+INP.jScore = el => { curM().score = el.value === '' ? null : +el.value; jSave(); };
+INP.jComment = el => { curM().comment = el.value; jSave(); };
+INP.pinText = el => { curM().pins[+el.dataset.k].t = el.value; jSave(); };
+ACT.pinDel = el => { curM().pins.splice(+el.dataset.k, 1); jSave(true); render(); };
+ACT.jPart = el => { S.data.jc.ui = { part: +el.dataset.k }; render(); };
+CHG.jSel = el => { S.ui.jsel[el.dataset.row] = el.checked; const b = $('[data-act=jPrint][data-k=sel]'); if (b) b.textContent = `Print checked (${Object.values(S.ui.jsel).filter(Boolean).length})`; };
+function addPin(wrap, x, y, t) {
+  const r = wrap.getBoundingClientRect(), m = curM();
+  m.pins = (m.pins || []).concat({ f: wrap.dataset.file, x: Math.round((x - r.left) / r.width * 1000) / 10, y: Math.round((y - r.top) / r.height * 1000) / 10, t: t || '' });
+  jSave(true); render(); if (!t) setTimeout(() => { const ins = $$('[data-inp=pinText]'); if (ins.length) ins[ins.length - 1].focus(); }, 30);
+}
+ACT.jPin = (el, ev) => { if (!S.data.jc.open) return; addPin(el, ev.clientX, ev.clientY, ''); };
+ACT.libAdd = el => { const t = S.data.jc.library[+el.dataset.k], ta = $('#jcomment'); if (!ta) return; const at = ta.selectionStart || ta.value.length; ta.value = ta.value.slice(0, at) + (at && !/\s$/.test(ta.value.slice(0, at)) ? ' ' : '') + t + ' ' + ta.value.slice(at); curM().comment = ta.value; jSave(); ta.focus(); };
+document.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('.lib .chip'); if (c) e.dataTransfer.setData('text/plain', c.textContent); });
+document.addEventListener('dragover', e => { if (e.target.closest && e.target.closest('.pinwrap')) e.preventDefault(); });
+document.addEventListener('drop', e => { const w = e.target.closest && e.target.closest('.pinwrap'); if (!w || !S.data.jc || !S.data.jc.open) return; e.preventDefault(); addPin(w, e.clientX, e.clientY, e.dataTransfer.getData('text/plain')); });
+document.addEventListener('drop', e => { if (e.target.id === 'jcomment') setTimeout(() => { curM().comment = e.target.value; jSave(); }, 0); });
+ACT.jQuote = () => { const q = String(window.getSelection() || '').trim(), ta = $('#jcomment'); if (!q) { toast('Highlight some words in the story first.'); return; } ta.value += (ta.value ? '\n' : '') + `“${q}”: `; curM().comment = ta.value; jSave(); ta.focus(); };
+document.addEventListener('keydown', e => {
+  if (!S.data.jc || !/\/judge\//.test(location.hash) || e.target.closest('input,textarea,select') || e.metaKey || e.ctrlKey) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { ACT.jStep({ dataset: { k: e.key === 'ArrowRight' ? 1 : -1 } }); }
+  else if (S.data.jc.mode === 'thumb' && S.data.jc.open && /^[ud]$/i.test(e.key)) ACT.jThumb({ dataset: { k: /u/i.test(e.key) ? 1 : -1 } });
+});
+ACT.jSubmit = async () => {
+  const J = S.data.jc, c = S.data.jcKey.split('/')[0];
+  try { await Api.call('judgeSubmit', { c, cat: J.cat.id }); }
+  catch (err) { if (!/still need/.test(err.message) || !(await ask(err.message + ' Turn in anyway?', 'Turn in anyway'))) { toast(err.message, 'bad', 7000); return; } await Api.call('judgeSubmit', { c, cat: J.cat.id, anyway: true }); }
+  S.ui.reload = true; toast('Turned in. Thank you!'); render();
+};
+CHG.jResult = async el => { const f = el.files[0]; if (!f) return; toast('Uploading ' + f.name + '…'); await uploadFile(f, { c: S.data.jcKey.split('/')[0], kind: 'jresult', target: S.data.jc.cat.id }); S.ui.reload = true; toast('Uploaded.'); render(); };
+ACT.jOpenMine = el => openFile(S.data.jcKey.split('/')[0], el.dataset.path);
+ACT.jPrint = el => {
+  const J = S.data.jc, pick = el.dataset.k === 'sel' ? J.entries.filter(e => S.ui.jsel[e.row]) : J.entries;
+  if (!pick.length) { toast('Check the entries you want first.'); return; }
+  const body = e => { const d = e.data || {}; let h = '';
+    if (J.cat.kind === 'writing') h = esc(d.text || '').split(/\n+/).map(p => `<p>${p}</p>`).join('');
+    else if (J.cat.kind === 'headline') h = ((J.prompt || {}).stories || []).map((s, si) => `<p><b>Story ${si + 1}</b></p>` + (s.lines || []).map((l, li) => `<p>${esc(l.label)}: ${esc(((d.heads || [])[si] || [])[li] || '')}</p>`).join('')).join('');
+    else if (J.cat.kind === 'copyedit') h = `<p>Part 1: ${e.part1 ? e.part1.right + ' of ' + e.part1.of : '—'}. Parts 2 and 3 are marked on screen.</p>`;
+    h += e.files.map(f => /^image\//.test(f.type) ? `<img src="${esc(f.url)}">${f.caption ? `<p>${esc(f.caption)}</p>` : ''}` : `<p>${esc(f.label)}: ${esc(f.url)}</p>`).join('') + e.links.map(l => `<p>${esc(l.title || 'Link')}: ${esc(l.url)}</p>`).join('');
+    return h; };
+  const w = window.open('', '_blank');
+  w.document.write(`<title>${esc(J.cat.name)} packet</title><style>body{font:15px/1.5 Georgia,serif;margin:36px;max-width:780px}section{page-break-after:always}h1{font-family:system-ui}img{max-width:100%;max-height:640px}.box{border:1px solid #999;height:120px;margin-top:10px}</style>
+    ${pick.map(e => `<section><h1>${esc(J.cat.name)}: ${esc(e.num)}</h1>${body(e)}<p><b>Decision:</b></p><div class="box"></div><p><b>Comments:</b></p><div class="box"></div></section>`).join('')}`);
+  w.document.close(); setTimeout(() => w.print(), 400);
+};
 
 if (/^\/go/.test(location.pathname) && !location.hash) location.hash = '#/go' + (location.pathname.split('/')[2] ? '/' + location.pathname.split('/')[2] : '');
 Auth.fromHash(); Auth.conf().then(c => { S.site = c.site || S.site; document.title = S.site; }).catch(() => {}); render();

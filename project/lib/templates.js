@@ -380,7 +380,7 @@ const cspaCrown = y => {
 };
 const cspaMedalist = y => shell({
   name: 'CSPA Medalist Critiques ' + y, conferences: US,
-  awards: { method: 'score', levels: ['Gold Medalist (800-1,000)', 'Silver Medalist (600-799)', 'Bronze Medalist (below 600)'], rounds: 'Scored against the CSPA critique standards; results have no bearing on Crown judging.' },
+  awards: { method: 'score', max: 1000, cutoffs: [800, 600, 0], levels: ['Gold Medalist (800-1,000)', 'Silver Medalist (600-799)', 'Bronze Medalist (below 600)'], rounds: 'Scored against the CSPA critique standards; results have no bearing on Crown judging.' },
   intro: 'A written critique for CSPA members\' print or online media, with specific advice on how to improve.',
   cats: mk([['', 'Newspaper or Newsmagazine', 'pub'], ['', 'Online News Site', 'online'], ['', 'Magazine', 'pub'], ['', 'Literary-Art Magazine', 'pub'], ['', 'Yearbook', 'pub']], { common: { perSchool: 1, maxPer: 1 } })
 });

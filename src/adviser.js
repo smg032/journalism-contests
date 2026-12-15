@@ -13,6 +13,7 @@ async function adviserView(slug) {
   const S2 = (title, body, id) => `<section class="card" id="${id || ''}"><h2>${title}</h2>${body}</section>`;
   return page(`<a href="#/c/${esc(c.slug)}">${esc(c.name)}</a> · ${esc(reg.school)}${hostLink}`, `
     <div class="status ${c.status}">${{ registration: `Registration is open until ${esc(L.niceDate(c.dates.regDeadline))}.`, closed: `Registration is closed. The contest window opens ${esc(L.niceDate(c.dates.windowStart))}.`, window: `The contest window is open until ${esc(L.niceDate(c.dates.windowEnd))}.${locked ? '' : ` You can still add or drop entries until ${esc(L.niceDate(c.dates.regDeadline))}.`}`, over: 'The contest window has closed.' }[c.status]}</div>
+    ${A.results ? S2('Results', resultsPanel(A), 'results') : ''}
     ${open || c.status === 'over' ? S2('Contest window', windowPanel(A), 'window') : ''}
     ${S2('Students and contestant numbers', `<form data-form="saveRoster">${rosterEditor(c, reg.roster, !locked)}${locked ? '<p class="muted">Entries are locked. Email the host to make changes.</p>' : '<button class="btn primary">Save students</button>'}</form>`, 'students')}
     ${S2('Invoice and payment', payPanel(A), 'pay')}
@@ -186,3 +187,11 @@ setInterval(async () => {
     for (const b of boxes) b.outerHTML = sessionPanel(live.find(s => s.id === b.dataset.ses), A.reg);      // only the live tables change; typing elsewhere is kept
   } catch (e) { /* keep the old view */ }
 }, 1000);
+
+/* ----- results and the judges' comments, once the host releases them ----- */
+function resultsPanel(A) {
+  const rs = A.results || [];
+  return `<p><a href="#/c/${esc(A.contest.slug)}/results">See every winner</a></p><table class="grid"><thead><tr><th>Number</th><th>Student</th><th>Contest</th><th>Award</th></tr></thead><tbody>
+    ${rs.map(r => `<tr><td>${esc(r.num)}</td><td>${esc(r.name)}</td><td>${esc(r.catName)}</td><td>${r.award ? `<b>${esc(r.award)}</b>` : r.final ? '—' : '<span class="muted">Not final yet</span>'}</td></tr>
+      ${r.feedback.length ? `<tr class="sub"><td colspan="4">${r.feedback.map(f => `<div class="fb"><b>${esc(f.who)}${f.round > 1 ? ' (finals)' : ''}:</b> ${esc(f.comment || '')}${f.pins.length ? `<ol class="pins">${f.pins.map(p => `<li>${esc(p.t || '(pin)')}</li>`).join('')}</ol>` : ''}</div>`).join('')}</td></tr>` : ''}`).join('')}</tbody></table>`;
+}

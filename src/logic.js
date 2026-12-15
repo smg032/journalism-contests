@@ -158,4 +158,56 @@ function photoChecks(cfg, cat, m) {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = { KINDS, AREAS, ACCEPTS, LINK_AREAS, entryWord, billsPerItem, catDates, catOpen, CONFERENCES, pad3, money, catSlug, catDefaults, virtualMeetTemplate, blankTemplate, centralDay, weekday, niceDate, regOpen, windowOpen, promptsOut, windowOver, headlineCount, lineStatus, parseHeadSpec, parseChoiceLine, parseChoices, gradePart1, publicPrompt, assignNumbers, invoiceLines, photoChecks };
+
+/* ===================== judging ===================== */
+const METHODS = { place: 'Place', rate: 'Rate', rank: 'Rank', screen: 'Screen, then place', select: 'Select finalists, then award', score: 'Score' };
+const twoRounds = m => m === 'screen' || m === 'select';
+/* Judges each entry needs by default: two for a screen (a third breaks a split), three for a UIL-style ranking. */
+const judgesNeeded = (m, cat) => (cat && +cat.need) || (m === 'screen' ? 2 : m === 'rank' ? 3 : 1);
+/* The last level repeats when it is an honorable mention or a merit certificate; places above it go to one entry each. */
+const repeatLast = levels => /honorable|mention|merit|\bhm\b/i.test(levels[levels.length - 1] || '');
+/* After a screen or selection, ordinal levels (1st, Winner, Best of Show) are placed; others (Gold Crown, Pacemaker) are rated. */
+const finalsMode = levels => /\b(1st|first|winner|best of show)\b/i.test(levels[0] || '') ? 'place' : 'rate';
+const modeFor = (method, round, levels) => twoRounds(method) ? (round > 1 ? finalsMode(levels) : 'thumb') : method;
+function levelForScore(avg, cutoffs) { if (avg == null || !cutoffs || !cutoffs.length) return -1; for (let i = 0; i < cutoffs.length; i++) if (avg >= cutoffs[i]) return i; return -1; }
+/* Combine every judge's marks into one line per entry with a proposed award (an index into levels, or -1). */
+function tally(mode, levels, rows, marks, aw) {
+  const L2 = levels.length, by = {}; for (const r of rows) by[r] = [];
+  for (const m of marks) if (by[m.row]) by[m.row].push(m);
+  const maxN = Math.max(1, ...rows.map(r => by[r].length));
+  const out = rows.map(r => {
+    const ms = by[r], o = { row: r, n: ms.length, proposed: -1 };
+    if (mode === 'thumb') { o.up = ms.filter(m => m.thumb > 0).length; o.down = ms.filter(m => m.thumb < 0).length; o.status = !(o.up + o.down) ? 'waiting' : o.up > o.down ? 'advance' : o.down > o.up ? 'out' : 'split'; o.key = o.up - o.down; }
+    else if (mode === 'rate') { const v = ms.map(m => m.level).filter(x => x >= 0).sort((a, b) => a - b), all = ms.filter(m => m.level != null); o.levels = ms.map(m => m.level); o.proposed = v.length && v.length * 2 >= all.length ? v[Math.floor((v.length - 1) / 2)] : -1; o.key = o.proposed < 0 ? -99 : -o.proposed; }
+    else if (mode === 'place') { o.levels = ms.map(m => m.level); o.key = ms.reduce((t, m) => t + (m.level >= 0 ? L2 - m.level : 0), 0); o.best = Math.min(99, ...ms.map(m => m.level >= 0 ? m.level : 99)); }
+    else if (mode === 'rank') { const n = L2, J = Math.max(ms.length, ((aw || {}).judgesFor || {})[r] || maxN); o.ranks = ms.map(m => m.rank || 0); const ranked = o.ranks.filter(x => x > 0); o.sum = ranked.reduce((t, x) => t + x, 0) + (J - ranked.length) * (n + 1); o.firsts = ranked.filter(x => x === 1).length; o.key = -o.sum; }
+    else if (mode === 'score') { const v = ms.map(m => m.score).filter(x => x != null && x !== '' && !isNaN(x)).map(Number); o.scores = v; o.avg = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null; o.key = o.avg == null ? -1e9 : o.avg; o.proposed = levelForScore(o.avg, (aw || {}).cutoffs); }
+    return o;
+  });
+  if (mode === 'place' || mode === 'rank') {
+    out.sort((a, b) => b.key - a.key || (mode === 'place' ? a.best - b.best : b.firsts - a.firsts));
+    const rep = mode === 'place' && repeatLast(levels), single = rep ? L2 - 1 : L2; let k = 0;
+    if (mode === 'place' && maxN === 1) { for (const o of out) o.proposed = o.levels.length ? o.levels[0] : -1; }      // one judge: their call stands
+    else for (const o of out) {
+      const marked = mode === 'place' ? o.key > 0 : o.ranks.some(x => x > 0);
+      if (!marked) continue;
+      if (rep && mode === 'place' && o.best === L2 - 1) { o.proposed = L2 - 1; continue; }
+      if (k < single) o.proposed = k++; else if (rep) o.proposed = L2 - 1;
+    }
+  } else out.sort((a, b) => b.key - a.key);
+  return out;
+}
+/* Sweepstakes: points per award, added up by school. */
+function sweeps(points, finals) {
+  const t = {}; for (const f of finals) if (f.level >= 0 && points[f.level]) { const k = f.school || '?'; t[k] = (t[k] || 0) + (+points[f.level] || 0); }
+  return Object.entries(t).map(([school, pts]) => ({ school, pts })).sort((a, b) => b.pts - a.pts);
+}
+/* Video links that can play inside the judging screen. */
+function embedUrl(u) {
+  let m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/.exec(u || ''); if (m) return 'https://www.youtube-nocookie.com/embed/' + m[1];
+  m = /vimeo\.com\/(?:video\/)?(\d+)/.exec(u || ''); if (m) return 'https://player.vimeo.com/video/' + m[1];
+  m = /drive\.google\.com\/file\/d\/([\w-]+)/.exec(u || ''); if (m) return 'https://drive.google.com/file/d/' + m[1] + '/preview';
+  return '';
+}
+
+if (typeof module !== 'undefined') module.exports = { METHODS, twoRounds, judgesNeeded, repeatLast, finalsMode, modeFor, levelForScore, tally, sweeps, embedUrl, KINDS, AREAS, ACCEPTS, LINK_AREAS, entryWord, billsPerItem, catDates, catOpen, CONFERENCES, pad3, money, catSlug, catDefaults, virtualMeetTemplate, blankTemplate, centralDay, weekday, niceDate, regOpen, windowOpen, promptsOut, windowOver, headlineCount, lineStatus, parseHeadSpec, parseChoiceLine, parseChoices, gradePart1, publicPrompt, assignNumbers, invoiceLines, photoChecks };

@@ -17,6 +17,7 @@ const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const emailList = v => String(v || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
 const siteAdmins = () => [...new Set(emailList(process.env.ADMIN_EMAILS).concat(emailList(process.env.OWNER_EMAILS)))];
 const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
+const plural = (n, a, b) => n + ' ' + (n === 1 ? a : (b || a + 's'));
 const isEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 module.exports = async (req, res) => {
@@ -120,7 +121,8 @@ function cleanConfig(old, c) {
 function cleanAwards(a) {
   a = a || {};
   return { method: ['place', 'rate', 'rank', 'screen', 'select', 'score'].includes(a.method) ? a.method : 'place', levels: (Array.isArray(a.levels) ? a.levels : ['1st', '2nd', '3rd', 'Honorable mention']).map(x => clip(x, 60)).filter(Boolean).slice(0, 12),
-    points: (Array.isArray(a.points) ? a.points : []).map(n => Math.max(0, Math.min(100, +n || 0))).slice(0, 12), sweeps: clip(a.sweeps, 80), rounds: clip(a.rounds, 600) };
+    points: (Array.isArray(a.points) ? a.points : []).map(n => Math.max(0, Math.min(100, +n || 0))).slice(0, 12), sweeps: clip(a.sweeps, 80), rounds: clip(a.rounds, 600),
+    cutoffs: (Array.isArray(a.cutoffs) ? a.cutoffs : []).map(n => Math.max(0, +n || 0)).slice(0, 12), max: Math.max(1, Math.min(100000, +a.max || 100)) };
 }
 
 /* ---------- registrations ---------- */
@@ -167,7 +169,9 @@ async function studentCtx(p) {
 }
 
 /* ---------- files ---------- */
-const FILE_RULES = { prompt: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg))$/ }, scan: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg|heic|heif))$/ }, photo: { mb: 200, types: /^(application\/pdf|image\/(png|jpeg|gif|tiff|heic|heif)|text\/plain|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/ }, proof: { mb: 15, types: /^(application\/pdf|image\/(png|jpeg))$/ } };
+const FILE_RULES = { prompt: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg))$/ }, scan: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg|heic|heif))$/ }, photo: { mb: 200, types: /^(application\/pdf|image\/(png|jpeg|gif|tiff|heic|heif)|text\/plain|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/ }, proof: { mb: 15, types: /^(application\/pdf|image\/(png|jpeg))$/ },
+  agreement: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg)|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|application\/msword)$/ }, signed: { mb: 15, types: /^(application\/pdf|image\/(png|jpeg|heic|heif))$/ },
+  jresult: { mb: 100, types: /^(application\/pdf|image\/(png|jpeg|heic|heif)|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|application\/msword|text\/plain)$/ } };
 const safeName = s => String(s || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80);
 
 const API = {
@@ -188,7 +192,7 @@ const API = {
     for (const r of Object.values(all)) { if (r.test || r.hidden) continue; const c = await doc(NS(r.id), 'config', 'main'); if (c) out.push(publicContest(r, c)); }
     return out.sort((a, b) => String(a.dates.windowStart).localeCompare(String(b.dates.windowStart)));
   },
-  async contest(p) { const rec = await needContest(p); return publicContest(rec, await config(rec)); },
+  async contest(p) { const rec = await needContest(p); return Object.assign(publicContest(rec, await config(rec)), { released: !!(await judgingDoc(rec)).released }); },
 
   /* ----- hosts ----- */
   async createContest(p, ctx) {
@@ -248,6 +252,8 @@ const API = {
     await finalizeLate(ns, Object.values(await col(ns, 'sessions')).filter(x => x.reg === reg.id), work);
     for (const w of Object.values(work)) if (w.reg === reg.id) mine[w.row] = w;
     out.reg = regView(cfg, reg, mine);
+    const J = await judgingDoc(rec);
+    if (J.released) out.results = await adviserResults(rec, cfg, J, reg);
     out.work = workSummary(mine, false);
     out.sessions = Object.values(await col(ns, 'sessions')).filter(s => s.reg === reg.id).map(s => sessionView(s, mine, now));
     if (L.promptsOut(cfg, now)) {
@@ -363,6 +369,12 @@ const API = {
     if (pend.kind === 'prompt') {
       await needHost(p, ctx, rec); const pr = (await doc(ns, 'prompts', pend.target)) || {};
       pr.files = (pr.files || []).concat(f); await put(ns, 'prompts', pend.target, pr);
+    } else if (pend.kind === 'agreement') {
+      await needHost(p, ctx, rec); const J = await judgingDoc(rec); J.agreement = (J.agreement || []).concat(f); await put(ns, 'judging', 'main', J);
+    } else if (pend.kind === 'signed' || pend.kind === 'jresult') {
+      const D = await loadAll(rec), jud = await myJudge(p, ctx, D); if (!jud) throw new Error('Sign up to judge first.');
+      if (pend.kind === 'signed') { jud.signed = f; jud.signedAt = clock(); await put(ns, 'judges', jud.id, jud); }
+      else { const cj = catJ(D.J, pend.target), k = jud.id + '~' + pend.target + '~' + cj.round, sub = D.jsub[k] || { judge: jud.id, cat: pend.target, round: cj.round }; sub.files = (sub.files || []).concat(f); await put(ns, 'jsub', k, sub); }
     } else if (pend.kind === 'proof') {
       const reg = await myReg(p, ctx, rec); if (!reg) throw new Error('Register first.');
       reg.pay = Object.assign({}, reg.pay || {}, { proof: f, status: (reg.pay || {}).status === 'paid' ? 'paid' : 'proof', note: clip(p.note, 500), at: clock() });
@@ -414,7 +426,10 @@ const API = {
     const rec = await needContest(p), path = String(p.path || ''), ns = NS(rec.id);
     if (!path.startsWith(rec.id + '/')) throw new Error('Not found.');
     let ok = await isHost(p, ctx, rec);
-    if (!ok && path.includes('/prompt/')) {
+    if (!ok && /\/(agreement|signed|jresult)\//.test(path)) {
+      const D = await loadAll(rec), jud = await myJudge(p, ctx, D);
+      ok = !!jud && (path.includes('/agreement/') || ((jud.signed || {}).path === path) || Object.values(D.jsub).some(x => x.judge === jud.id && (x.files || []).some(f => f.path === path)));
+    } else if (!ok && path.includes('/prompt/')) {
       const cfg = await config(rec);
       if (p.code) { const s = await studentCtx(p).catch(() => null); ok = !!s && s.rec.id === rec.id; }
       else ok = !!(await myReg(p, ctx, rec)) && L.promptsOut(cfg, clock());
@@ -430,6 +445,13 @@ const API = {
 async function allowUpload(p, ctx, rec, kind, size, rule) {
   const cfg = await config(rec), mb = size / 1048576;
   if (kind === 'prompt') { await needHost(p, ctx, rec); if (!cfg.cats.some(c => c.id === p.target)) throw new Error('Pick a contest.'); if (mb > rule.mb) throw new Error('Prompt files can be up to ' + rule.mb + ' MB.'); return; }
+  if (kind === 'agreement') { await needHost(p, ctx, rec); if (mb > rule.mb) throw new Error('Agreements can be up to ' + rule.mb + ' MB.'); return; }
+  if (kind === 'signed' || kind === 'jresult') {
+    const D = await loadAll(rec), jud = await myJudge(p, ctx, D); if (!jud) throw new Error('Sign up to judge first.');
+    if (mb > rule.mb) throw new Error('Files here can be up to ' + rule.mb + ' MB.');
+    if (kind === 'jresult') { const cat = cfg.cats.find(c => c.id === p.target), cj = cat && D.J.cats[cat.id]; if (!cj || !(cj.judges.includes(jud.id) || cj.tiebreak.includes(jud.id))) throw new Error('You aren\'t judging that contest.'); judgeOpen(D, cat, jud); }
+    return;
+  }
   const reg = await myReg(p, ctx, rec); if (!reg) throw new Error('Register your school first.');
   if (kind === 'proof') { if (mb > rule.mb) throw new Error('Proof of payment can be up to ' + rule.mb + ' MB.'); return; }
   const row = (reg.roster || []).find(r => r.id === p.target); if (!row) throw new Error('That student is not on your roster.');
@@ -499,4 +521,272 @@ function sessionView(s, work, now) {
     id: s.id, cat: s.cat, code: s.closed ? '' : s.code, start: s.start, minutes: s.minutes, closed: !!s.closed, now,
     students: s.rows.map(r => { const w = work[r] || {}, end = endsAt(s, r); return { row: r, extra: (s.extra || {})[r] || 0, endsAt: end, joined: Object.values(s.tokens || {}).includes(r), savedAt: w.savedAt || 0, submitted: !!w.submittedAt || now > end + GRACE }; })
   };
+}
+
+
+/* ===================== judging ===================== */
+const JDEF = () => ({ deadline: '', feedback: 'with-results', released: false, autoApprove: false, library: [], agreement: [], agreementDue: '', cats: {} });
+async function judgingDoc(rec) { return Object.assign(JDEF(), (await doc(NS(rec.id), 'judging', 'main')) || {}); }
+async function loadAll(rec) {      // one read of the whole contest
+  const all = await rows(NS(rec.id)), by = c => { const o = {}; for (const r of all) if (r.col === c && !r.deleted && r.data) o[r.id] = r.data; return o; };
+  const cfg = by('config').main; if (!cfg) throw new Error('This contest is not set up yet.');
+  return { rec, cfg, regs: by('regs'), work: by('work'), judges: by('judges'), marks: by('marks'), jsub: by('jsub'), prompts: by('prompts'), J: Object.assign(JDEF(), by('judging').main || {}) };
+}
+const catJ = (J, id) => (J.cats[id] = Object.assign({ judges: [], tiebreak: [], deadline: '', round: 1, finals: [], final: null, need: 0 }, J.cats[id] || {}));
+const isHeld = (cfg, reg) => !!cfg.payGate && ((reg.pay || {}).status || 'unpaid') === 'unpaid';
+const awardsOf = cfg => Object.assign({ method: 'place', levels: ['1st', '2nd', '3rd', 'Honorable mention'], points: [], cutoffs: [], max: 100 }, cfg.awards || {});
+const mkey = (jid, row, round) => jid + '~' + row + '~' + round;
+/* What judges judge. Timed contests and multi-piece entries: one per student. Single photos, files and links: each one is its own entry (SA001-1, SA001-2). */
+function entriesOf(D, catId) {
+  const cat = D.cfg.cats.find(c => c.id === catId) || {}, perItem = cat.kind === 'upload' && !(cat.pieces > 1), out = [];
+  for (const reg of Object.values(D.regs)) for (const r of reg.roster || []) {
+    if (r.cat !== catId || r.dropped) continue;
+    const base = { num: r.num, name: r.name, div: r.div || '', reg: reg.id, school: reg.school, held: isHeld(D.cfg, reg), base: r.id };
+    if (!perItem) { out.push(Object.assign({ row: r.id }, base)); continue; }
+    const w = D.work[r.id] || {}, items = [].concat((w.uploads || []).map(f => ({ key: f.path.split('/').pop().slice(0, 12), file: f.path, at: f.at || 0 })), (w.links || []).map(l => ({ key: l.id, link: l.id, at: l.at || 0 }))).sort((a, b) => a.at - b.at);
+    items.forEach((it, k) => out.push(Object.assign({}, base, { row: r.id + '.' + it.key, num: items.length > 1 ? r.num + '-' + (k + 1) : r.num, item: it })));
+  }
+  return out.sort((a, b) => String(a.num).localeCompare(String(b.num), undefined, { numeric: true }));
+}
+const conflicted = (jud, e) => (jud.affil || []).includes(e.reg);
+function roundOneTally(D, cat, cj, es) {
+  const aw = awardsOf(D.cfg), ms = Object.values(D.marks).filter(m => m.cat === cat.id && m.round === 1 && cj.judges.concat(cj.tiebreak).includes(m.judge));
+  return L.tally('thumb', aw.levels, es.map(e => e.row), ms, aw);
+}
+function queueFor(D, jud, cat) {
+  const cj = catJ(D.J, cat.id), aw = awardsOf(D.cfg), es = entriesOf(D, cat.id).filter(e => !e.held && !conflicted(jud, e));
+  if (L.twoRounds(aw.method) && cj.round > 1) return cj.judges.includes(jud.id) ? es.filter(e => cj.finals.includes(e.row)) : [];
+  if (cj.judges.includes(jud.id)) return es;
+  if (cj.tiebreak.includes(jud.id) && L.twoRounds(aw.method)) {      // a tiebreaker sees only the splits the first two judges left
+    const t = roundOneTally(Object.assign({}, D, { marks: Object.fromEntries(Object.entries(D.marks).filter(([, m]) => m.judge !== jud.id)) }), cat, Object.assign({}, cj, { tiebreak: [] }), es);
+    const split = new Set(t.filter(x => x.status === 'split').map(x => x.row)), mine = new Set(Object.values(D.marks).filter(m => m.judge === jud.id && m.cat === cat.id && m.round === 1).map(m => m.row));
+    return es.filter(e => split.has(e.row) || mine.has(e.row));
+  }
+  return [];
+}
+async function myJudge(p, ctx, D) { const m = await me(p, ctx); return m ? Object.values(D.judges).find(j => j.email === m.email) || null : null; }
+async function needJudge(p, ctx, D) { const j = await myJudge(p, ctx, D); if (!j) throw new Error('Sign up to judge first.'); if (j.status !== 'approved') throw new Error('The host hasn\'t approved you to judge yet.'); return j; }
+const judgeDeadline = (D, cat) => catJ(D.J, cat.id).deadline || D.J.deadline || '';
+function judgeOpen(D, cat, jud) {
+  const dl = judgeDeadline(D, cat), cj = catJ(D.J, cat.id);
+  if (dl && L.centralDay(clock()) > dl) throw new Error('Judging for ' + cat.name + ' closed on ' + L.niceDate(dl) + '. Ask the host for more time.');
+  if ((D.jsub[mkey(jud.id, cat.id, cj.round)] || {}).submittedAt) throw new Error('You already turned in ' + cat.name + '. Ask the host to reopen it.');
+  if (cj.final) throw new Error('Results for ' + cat.name + ' are final.');
+}
+const markDone = (mode, m) => !!m && (mode === 'thumb' ? m.thumb === 1 || m.thumb === -1 : mode === 'rate' || mode === 'place' ? m.level != null : mode === 'rank' ? m.rank != null : mode === 'score' ? m.score != null && m.score !== '' : false);
+function judgeLetters(D, cat) { const cj = catJ(D.J, cat.id), ids = [...new Set(cj.judges.concat(cj.tiebreak))], o = {}; ids.forEach((id, i) => { o[id] = 'Judge ' + String.fromCharCode(65 + i); }); return o; }
+function blindEntry(D, cat, e, signed) {
+  const w = D.work[e.base] || {}, timed = !['upload', 'inperson'].includes(cat.kind), it = e.item;
+  let k = 0;
+  return { row: e.row, num: e.num, div: e.div, turnedIn: !!w.submittedAt, paper: !!w.paper, data: timed ? (w.data || {}) : undefined,
+    files: [].concat(w.uploads || [], w.scans || []).filter(f => !it || f.path === it.file).map(f => ({ path: f.path, label: (cat.pieces > 1 ? 'Piece ' : 'File ') + (++k), type: f.type, url: signed[f.path] || '', caption: f.caption || '', taken: f.taken || '', w: f.w || 0, h: f.h || 0 })),
+    links: (w.links || []).filter(l => !it || l.id === it.link).map(l => ({ url: l.url, title: l.title || '', caption: l.caption || '', embed: L.embedUrl(l.url) })) };
+}
+
+Object.assign(API, {
+  /* ----- judges sign up and see their assignments ----- */
+  async judgeHome(p, ctx) {
+    const rec = await needContest(p), m = await needMe(p, ctx), D = await loadAll(rec), jud = await myJudge(p, ctx, D), aw = awardsOf(D.cfg);
+    const out = { contest: publicContest(rec, D.cfg), me: m, judge: jud, host: await isHost(p, ctx, rec), schools: Object.values(D.regs).map(r => ({ id: r.id, school: r.school })).sort((a, b) => a.school.localeCompare(b.school)),
+      areas: Object.keys(L.AREAS).filter(a => D.cfg.cats.some(c => c.area === a)), deadline: D.J.deadline, agreementDue: D.J.agreementDue, agreement: [], cats: [] };
+    if (!jud) return out;
+    const sig = await db().files.signMany((D.J.agreement || []).map(f => f.path)); out.agreement = (D.J.agreement || []).map(f => ({ name: f.name, url: sig[f.path] || '' }));
+    if (jud.status !== 'approved') return out;
+    for (const cat of D.cfg.cats) {
+      const cj = D.J.cats[cat.id]; if (!cj || !(cj.judges.includes(jud.id) || cj.tiebreak.includes(jud.id))) continue;
+      const c2 = catJ(D.J, cat.id), q = queueFor(D, jud, cat), mode = L.modeFor(aw.method, c2.round, aw.levels);
+      out.cats.push({ id: cat.id, name: cat.name, kind: cat.kind, area: cat.area, round: c2.round, mode, count: q.length, done: q.filter(e => markDone(mode, D.marks[mkey(jud.id, e.row, c2.round)])).length,
+        deadline: judgeDeadline(D, cat), submitted: !!(D.jsub[mkey(jud.id, cat.id, c2.round)] || {}).submittedAt, final: !!c2.final, tiebreak: c2.tiebreak.includes(jud.id) });
+    }
+    return out;
+  },
+  async judgeSignup(p, ctx) {
+    const rec = await needContest(p), m = await needMe(p, ctx); await throttle('jsign:' + m.email, 20, 3600);
+    const D = await loadAll(rec), x = p.judge || {};
+    const jud = (await myJudge(p, ctx, D)) || { id: uid(10), email: m.email, created: clock(), status: D.J.autoApprove ? 'approved' : 'pending' };
+    jud.name = clip(x.name || m.name || m.email, 120); jud.phone = clip(x.phone, 40); jud.notes = clip(x.notes, 1000); jud.bio = clip(x.bio, 600);
+    jud.affil = (Array.isArray(x.affil) ? x.affil : []).filter(id => D.regs[id]).slice(0, 40); jud.affilText = clip(x.affilText, 300);
+    jud.areas = (Array.isArray(x.areas) ? x.areas : []).filter(a => L.AREAS[a]); jud.agree = !!x.agree;
+    await put(NS(rec.id), 'judges', jud.id, jud);
+    return jud;
+  },
+  /* ----- the judging screen ----- */
+  async judgeCat(p, ctx) {
+    const rec = await needContest(p), D = await loadAll(rec), jud = await needJudge(p, ctx, D), cat = D.cfg.cats.find(c => c.id === p.cat); if (!cat) throw new Error('That contest is gone.');
+    const cj = catJ(D.J, cat.id); if (!cj.judges.includes(jud.id) && !cj.tiebreak.includes(jud.id)) throw new Error('You aren\'t judging that contest.');
+    const aw = awardsOf(D.cfg), q = queueFor(D, jud, cat), mode = L.modeFor(aw.method, cj.round, aw.levels);
+    const paths = []; for (const e of q) { const w = D.work[e.base] || {}; for (const f of [].concat(w.uploads || [], w.scans || [])) if (!e.item || f.path === e.item.file) paths.push(f.path); }
+    const signed = await db().files.signMany(paths.slice(0, 2000)), pr = D.prompts[cat.id] || null;
+    const marks = {}; for (const e of q) { const mk = D.marks[mkey(jud.id, e.row, cj.round)]; if (mk) marks[e.row] = mk; }
+    const sub = D.jsub[mkey(jud.id, cat.id, cj.round)] || {};
+    let open = true; try { judgeOpen(D, cat, jud); } catch (e) { open = false; }
+    const entries = q.map(e => blindEntry(D, cat, e, signed));
+    if (cat.kind === 'copyedit' && pr) { const items = L.parseChoices((pr.parts || {}).p1); for (const e of entries) e.part1 = L.gradePart1(items, (e.data || {}).p1); }
+    return { contest: D.cfg.name, cat: { id: cat.id, name: cat.name, kind: cat.kind, area: cat.area, pieces: cat.pieces || 1, minutes: cat.minutes, rules: cat.rules || '' }, method: aw.method, mode, levels: aw.levels, max: +aw.max || 100, rounds: aw.rounds || '',
+      round: cj.round, deadline: judgeDeadline(D, cat), open, submitted: !!sub.submittedAt, files: sub.files || [], library: D.J.library || [], entries, marks,
+      prompt: pr ? { text: pr.text || '', notes: pr.notes || '', stories: pr.stories || [], parts: pr.parts ? Object.assign({}, pr.parts, { p1items: L.parseChoices(pr.parts.p1) }) : null } : null, tiebreak: cj.tiebreak.includes(jud.id) && !cj.judges.includes(jud.id) };
+  },
+  async judgeMark(p, ctx) {
+    const rec = await needContest(p), D = await loadAll(rec), jud = await needJudge(p, ctx, D), cat = D.cfg.cats.find(c => c.id === p.cat); if (!cat) throw new Error('That contest is gone.');
+    judgeOpen(D, cat, jud);
+    const cj = catJ(D.J, cat.id), q = queueFor(D, jud, cat); if (!q.some(e => e.row === p.row)) throw new Error('That entry isn\'t in your stack.');
+    const aw = awardsOf(D.cfg), x = p.mark || {}, n = aw.levels.length, int = (v, lo, hi) => (v === null || v === '' || v === undefined) ? null : Math.max(lo, Math.min(hi, Math.round(+v)));
+    const mk = { judge: jud.id, row: p.row, cat: cat.id, round: cj.round, at: clock(),
+      thumb: [1, -1].includes(+x.thumb) ? +x.thumb : 0, level: int(x.level, -1, n - 1), rank: int(x.rank, 0, Math.max(n, 1)),
+      score: x.score === null || x.score === '' || x.score === undefined ? null : Math.max(0, Math.min(+aw.max || 100, +x.score || 0)),
+      comment: clip(x.comment, 6000), pins: (Array.isArray(x.pins) ? x.pins : []).slice(0, 40).map(pn => ({ f: clip(pn.f, 200), x: Math.max(0, Math.min(100, +pn.x || 0)), y: Math.max(0, Math.min(100, +pn.y || 0)), t: clip(pn.t, 600) })) };
+    await put(NS(rec.id), 'marks', mkey(jud.id, p.row, cj.round), mk);
+    return { at: mk.at };
+  },
+  async judgeSubmit(p, ctx) {
+    const rec = await needContest(p), D = await loadAll(rec), jud = await needJudge(p, ctx, D), cat = D.cfg.cats.find(c => c.id === p.cat); if (!cat) throw new Error('That contest is gone.');
+    judgeOpen(D, cat, jud);
+    const cj = catJ(D.J, cat.id), aw = awardsOf(D.cfg), mode = L.modeFor(aw.method, cj.round, aw.levels), q = queueFor(D, jud, cat), ms = q.map(e => D.marks[mkey(jud.id, e.row, cj.round)]);
+    const missing = q.filter((e, i) => !markDone(mode, ms[i]) && mode !== 'place' && mode !== 'rank').map(e => e.num);
+    if (missing.length && !p.anyway) throw new Error(`${plural(missing.length, 'entry', 'entries')} still need a decision: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? '…' : ''}.`);
+    if (mode === 'rank') { const want = Math.min(aw.levels.length, q.length), got = ms.filter(m => m && m.rank > 0).map(m => m.rank); for (let k = 1; k <= want; k++) if (got.filter(x => x === k).length !== 1) throw new Error(`Give rank ${k} to exactly one entry. Ranks can't tie.`); }
+    if (mode === 'place' && q.length && !ms.some(m => m && m.level === 0)) throw new Error('Award at least ' + aw.levels[0] + ' before turning in.');
+    const k = mkey(jud.id, cat.id, cj.round), sub = D.jsub[k] || { judge: jud.id, cat: cat.id, round: cj.round }; sub.submittedAt = clock();
+    await put(NS(rec.id), 'jsub', k, sub); return { ok: true };
+  },
+
+  /* ----- the host runs judging ----- */
+  async judgingLoad(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), aw = awardsOf(D.cfg);
+    const load = {}; for (const j of Object.values(D.judges)) load[j.id] = 0;
+    const cats = D.cfg.cats.map(cat => {
+      const cj = catJ(D.J, cat.id), es = entriesOf(D, cat.id), need = L.judgesNeeded(aw.method, cj), judges = cj.judges.map(id => D.judges[id]).filter(Boolean);
+      const live = es.filter(e => !e.held), uncovered = live.filter(e => judges.filter(j => !conflicted(j, e)).length < need).length;
+      for (const j of judges) load[j.id] += live.filter(e => !conflicted(j, e)).length;
+      const sub = {}; for (const id of cj.judges.concat(cj.tiebreak)) { const q = D.judges[id] ? queueFor(D, D.judges[id], cat) : [], mode = L.modeFor(aw.method, cj.round, aw.levels); sub[id] = { submitted: !!(D.jsub[mkey(id, cat.id, cj.round)] || {}).submittedAt, done: q.filter(e => markDone(mode, D.marks[mkey(id, e.row, cj.round)])).length, of: q.length, files: (D.jsub[mkey(id, cat.id, cj.round)] || {}).files || [] }; }
+      return { id: cat.id, name: cat.name, area: cat.area, entries: live.length, held: es.length - live.length, need, uncovered, judges: cj.judges, tiebreak: cj.tiebreak, deadline: cj.deadline, round: cj.round, final: !!cj.final, sub };
+    });
+    const sig = await db().files.signMany((D.J.agreement || []).map(f => f.path));
+    return { judges: Object.values(D.judges).map(j => Object.assign({}, j, { load: load[j.id] || 0 })).sort((a, b) => a.name.localeCompare(b.name)), J: Object.assign({}, D.J, { cats: undefined, agreement: (D.J.agreement || []).map(f => Object.assign({}, f, { url: sig[f.path] || '' })) }),
+      cats, schools: Object.values(D.regs).map(r => ({ id: r.id, school: r.school })).sort((a, b) => a.school.localeCompare(b.school)), method: aw.method, levels: aw.levels };
+  },
+  async judgingSave(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const J = await judgingDoc(rec), x = p.settings || {}, iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';
+    if ('deadline' in x) J.deadline = iso(x.deadline); if ('agreementDue' in x) J.agreementDue = iso(x.agreementDue);
+    if ('feedback' in x) J.feedback = ['with-results', 'never'].includes(x.feedback) ? x.feedback : 'with-results';
+    if ('autoApprove' in x) J.autoApprove = !!x.autoApprove;
+    if ('library' in x) J.library = (Array.isArray(x.library) ? x.library : String(x.library || '').split('\n')).map(t => clip(String(t).trim(), 300)).filter(Boolean).slice(0, 200);
+    if ('released' in x) { J.released = !!x.released; J.releasedAt = J.released ? clock() : 0; }
+    if ('removeAgreement' in x) J.agreement = (J.agreement || []).filter(f => f.path !== x.removeAgreement);
+    await put(NS(rec.id), 'judging', 'main', J); return Object.assign({}, J, { cats: undefined });
+  },
+  async judgeAdd(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), email = lc(p.email);
+    if (!isEmail(email)) throw new Error('Add the judge\'s email.');
+    const jud = Object.values(D.judges).find(j => j.email === email) || { id: uid(10), email, created: clock(), affil: [], areas: [] };
+    jud.name = clip(p.name || jud.name || email, 120); jud.status = 'approved'; jud.addedBy = 'host';
+    await put(NS(rec.id), 'judges', jud.id, jud); return jud;
+  },
+  async judgeSet(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), jud = D.judges[p.id]; if (!jud) throw new Error('That judge is gone.');
+    const x = p.patch || {}, ns = NS(rec.id);
+    if (x.remove) {
+      await drop(ns, 'judges', jud.id);
+      for (const id in D.J.cats) { const cj = D.J.cats[id]; cj.judges = (cj.judges || []).filter(j => j !== jud.id); cj.tiebreak = (cj.tiebreak || []).filter(j => j !== jud.id); }
+      await put(ns, 'judging', 'main', D.J); return { removed: true };
+    }
+    if (x.status) jud.status = ['approved', 'pending'].includes(x.status) ? x.status : jud.status;
+    if (Array.isArray(x.affil)) jud.affil = x.affil.filter(id => D.regs[id]);
+    if (Array.isArray(x.areas)) jud.areas = x.areas.filter(a => L.AREAS[a]);
+    await put(ns, 'judges', jud.id, jud); return jud;
+  },
+  async assignSet(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), cat = D.cfg.cats.find(c => c.id === p.cat); if (!cat) throw new Error('Pick a contest.');
+    const cj = catJ(D.J, cat.id), ok = id => D.judges[id] && D.judges[id].status === 'approved';
+    if (Array.isArray(p.judges)) cj.judges = [...new Set(p.judges)].filter(ok);
+    if (Array.isArray(p.tiebreak)) cj.tiebreak = [...new Set(p.tiebreak)].filter(id => ok(id) && !cj.judges.includes(id));
+    if ('deadline' in p) cj.deadline = /^\d{4}-\d{2}-\d{2}$/.test(p.deadline || '') ? p.deadline : '';
+    if ('need' in p) cj.need = Math.max(0, Math.min(9, Math.round(+p.need || 0)));
+    await put(NS(rec.id), 'judging', 'main', D.J); return cj;
+  },
+  async autoAssign(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), aw = awardsOf(D.cfg);
+    const pool = Object.values(D.judges).filter(j => j.status === 'approved'), load = {}; for (const j of pool) load[j.id] = 0;
+    for (const cat of D.cfg.cats) { const cj = catJ(D.J, cat.id), es = entriesOf(D, cat.id).filter(e => !e.held); for (const id of cj.judges) if (load[id] != null) load[id] += es.filter(e => !conflicted(D.judges[id], e)).length; }
+    const short = [], cats = D.cfg.cats.map(c => ({ c, es: entriesOf(D, c.id).filter(e => !e.held) })).filter(x => x.es.length).sort((a, b) => b.es.length - a.es.length);
+    let added = 0;
+    for (const { c, es } of cats) {
+      const cj = catJ(D.J, c.id), need = L.judgesNeeded(aw.method, cj);
+      if (cj.final || cj.round > 1) continue;
+      const cover = e => cj.judges.filter(id => D.judges[id] && !conflicted(D.judges[id], e)).length;
+      for (;;) {
+        const open = es.filter(e => cover(e) < need); if (!open.length) break;
+        const cand = pool.filter(j => !cj.judges.includes(j.id) && !cj.tiebreak.includes(j.id) && (!(j.areas || []).length || j.areas.includes(c.area)))
+          .map(j => ({ j, helps: open.filter(e => !conflicted(j, e)).length })).filter(x => x.helps > 0)
+          .sort((a, b) => b.helps - a.helps || load[a.j.id] - load[b.j.id]);
+        if (!cand.length) { short.push(c.name + ' (' + plural(open.length, 'entry', 'entries') + ' still need a judge)'); break; }
+        const pick = cand.sort((a, b) => load[a.j.id] - load[b.j.id] || b.helps - a.helps)[0];
+        cj.judges.push(pick.j.id); load[pick.j.id] += es.filter(e => !conflicted(pick.j, e)).length; added++;
+      }
+    }
+    await put(NS(rec.id), 'judging', 'main', D.J);
+    return { added, short };
+  },
+  async reopenJudge(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const J = await judgingDoc(rec), cj = catJ(J, p.cat), k = mkey(p.judge, p.cat, cj.round), sub = await doc(NS(rec.id), 'jsub', k);
+    if (sub) { sub.submittedAt = 0; await put(NS(rec.id), 'jsub', k, sub); } return { ok: true };
+  },
+
+  /* ----- results ----- */
+  async resultsLoad(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), aw = awardsOf(D.cfg), cat = D.cfg.cats.find(c => c.id === p.cat) || D.cfg.cats[0]; if (!cat) throw new Error('No contests yet.');
+    const cj = catJ(D.J, cat.id), es = entriesOf(D, cat.id), live = es.filter(e => !e.held), letters = judgeLetters(D, cat);
+    const two = L.twoRounds(aw.method), out = { cat: { id: cat.id, name: cat.name, kind: cat.kind, area: cat.area }, method: aw.method, levels: aw.levels, points: aw.points || [], round: cj.round, final: cj.final, held: es.length - live.length, letters, judges: cj.judges, tiebreak: cj.tiebreak };
+    const judgesFor = {}; for (const e of live) judgesFor[e.row] = cj.judges.filter(id => D.judges[id] && !conflicted(D.judges[id], e)).length;
+    const ms = r => Object.values(D.marks).filter(m => m.cat === cat.id && m.round === r && letters[m.judge]);
+    const view = (t, round) => t.map(o => { const e = live.find(x => x.row === o.row); return Object.assign(o, { num: e.num, name: e.name, school: e.school, div: e.div, marks: ms(round).filter(m => m.row === o.row).map(m => ({ who: letters[m.judge], thumb: m.thumb, level: m.level, rank: m.rank, score: m.score, comment: m.comment, pins: (m.pins || []).length })) }); });
+    if (two) out.screen = view(L.tally('thumb', aw.levels, live.map(e => e.row), ms(1), aw), 1);
+    if (!two || cj.round > 1) { const rows = two ? live.filter(e => cj.finals.includes(e.row)).map(e => e.row) : live.map(e => e.row), r = two ? 2 : 1, mode = L.modeFor(aw.method, r, aw.levels); out.mode = mode; out.results = view(L.tally(mode, aw.levels, rows, ms(r), Object.assign({}, aw, { judgesFor })), r); }
+    out.sweeps = aw.points && aw.points.length ? L.sweeps(aw.points, allFinals(D)) : [];
+    out.cats = D.cfg.cats.map(c => ({ id: c.id, name: c.name, final: !!catJ(D.J, c.id).final, round: catJ(D.J, c.id).round }));
+    out.released = !!D.J.released; out.feedback = D.J.feedback;
+    return out;
+  },
+  async startFinals(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const J = await judgingDoc(rec), cj = catJ(J, p.cat);
+    cj.finals = (Array.isArray(p.rows) ? p.rows : []).slice(0, 2000); cj.round = cj.finals.length ? 2 : 1; cj.final = null;
+    await put(NS(rec.id), 'judging', 'main', J); return cj;
+  },
+  async finalize(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), aw = awardsOf(D.cfg), cj = catJ(D.J, p.cat);
+    if (p.undo) cj.final = null;
+    else cj.final = { at: clock(), list: (Array.isArray(p.list) ? p.list : []).map(x => ({ row: clip(x.row, 60), level: Math.max(-1, Math.min(aw.levels.length - 1, Math.round(+x.level))) })).filter(x => x.level >= 0) };
+    await put(NS(rec.id), 'judging', 'main', D.J); return { final: cj.final };
+  },
+  async results(p, ctx) {
+    const rec = await needContest(p), D = await loadAll(rec), aw = awardsOf(D.cfg);
+    if (!D.J.released && !(p.preview && await isHost(p, ctx, rec))) return { released: false, name: D.cfg.name };
+    const cats = [], want = [];
+    for (const cat of D.cfg.cats) {
+      const cj = D.J.cats[cat.id]; if (!cj || !cj.final) continue;
+      const es = entriesOf(D, cat.id), wins = cj.final.list.map(f => { const e = es.find(x => x.row === f.row); if (!e) return null; const w = D.work[e.base] || {}, pic = ['photo', 'design'].includes(cat.area) ? (w.uploads || []).find(u => /^image\//.test(u.type) && (!e.item || u.path === e.item.file)) : null; if (pic) want.push(pic.path); return { level: f.level, award: aw.levels[f.level], num: e.num, name: e.name, school: e.school, div: e.div, pic: pic ? pic.path : '' }; }).filter(Boolean).sort((a, b) => a.level - b.level);
+      cats.push({ id: cat.id, name: cat.name, area: cat.area, winners: wins });
+    }
+    const sig = await db().files.signMany(want.slice(0, 1500)); for (const c of cats) for (const w of c.winners) { w.pic = w.pic ? sig[w.pic] || '' : ''; }
+    return { released: true, name: D.cfg.name, levels: aw.levels, cats, sweeps: aw.points && aw.points.length ? L.sweeps(aw.points, allFinals(D)) : [], sweepsName: aw.sweeps || '' };
+  }
+});
+function allFinals(D) {
+  const out = [];
+  for (const cat of D.cfg.cats) { const cj = D.J.cats[cat.id]; if (!cj || !cj.final) continue; const es = entriesOf(D, cat.id); for (const f of cj.final.list) { const e = es.find(x => x.row === f.row); if (e) out.push({ level: f.level, school: e.school }); } }
+  return out;
+}
+async function adviserResults(rec, cfg, J, reg) {
+  const D = await loadAll(rec), aw = awardsOf(cfg), out = [];
+  const ents = {};
+  for (const r of reg.roster || []) {
+    const cat = cfg.cats.find(c => c.id === r.cat), cj = cat && D.J.cats[cat.id]; if (!cat) continue;
+    const letters = judgeLetters(D, cat), list = (ents[cat.id] = ents[cat.id] || entriesOf(D, cat.id)).filter(e => e.base === r.id);
+    for (const e of list.length ? list : [{ row: r.id, num: r.num }]) {
+      const f = cj && cj.final ? cj.final.list.find(x => x.row === e.row) : null;
+      const fb = J.feedback === 'with-results' ? Object.values(D.marks).filter(m => m.row === e.row && (m.comment || (m.pins || []).length)).map(m => ({ who: letters[m.judge] || 'Judge', round: m.round, comment: m.comment, pins: m.pins || [] })) : [];
+      out.push({ row: e.row, cat: cat.id, catName: cat.name, num: e.num, name: r.name, final: !!(cj && cj.final), award: f ? aw.levels[f.level] : '', feedback: fb });
+    }
+  }
+  return out;
 }

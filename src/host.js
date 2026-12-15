@@ -1,13 +1,13 @@
 /* ---------- Host dashboard: setup, contests, prompts, schools, entries ---------- */
-const HTABS = [['setup', 'Setup'], ['cats', 'Contests'], ['prompts', 'Prompts'], ['schools', 'Schools & invoices'], ['entries', 'Entries']];
+const HTABS = [['setup', 'Setup'], ['cats', 'Contests'], ['prompts', 'Prompts'], ['schools', 'Schools & invoices'], ['entries', 'Entries'], ['judges', 'Judges'], ['results', 'Results']];
 async function hostView(slug) {
   if (!S.data.host || S.data.hostSlug !== slug || S.ui.reload) { S.data.host = await Api.call('hostLoad', { c: slug }); S.data.hostSlug = slug; S.ui.reload = false; S.ui.draft = null; }
   const H = S.data.host, t = S.ui.htab || 'setup';
-  const body = { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries }[t](H);
+  const body = await { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries, judges: hostJudges, results: hostResults }[t](H);
   return page(`<a href="#/c/${esc(H.rec.slug)}">${esc(H.config.name)}</a> · Host`, `
     <nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>${body}`);
 }
-ACT.htab = el => { S.ui.htab = el.dataset.k; S.ui.draft = null; render(); };
+ACT.htab = el => { S.ui.htab = el.dataset.k; S.ui.draft = null; S.ui.jreload = true; render(); };
 const draftCfg = () => (S.ui.draft = S.ui.draft || clone(S.data.host.config));
 
 function hostSetup(H) {
@@ -29,7 +29,8 @@ function hostSetup(H) {
     <h3>Awards</h3><p class="muted">How winners are picked. Judging uses this when it opens.</p>
     <div class="grid2">${field('Method', `<select name="awMethod">${[['place', 'Place (1st, 2nd, 3rd…)'], ['rate', 'Rate (Superior, Excellent…)'], ['rank', 'Rank (strict order)'], ['screen', 'Screen, then place'], ['select', 'Select finalists, then winners'], ['score', 'Score with a rubric']].map(([k, l]) => opt(k, l, (c.awards || {}).method)).join('')}</select>`)}
       ${field('Award levels', inp('awLevels', ((c.awards || {}).levels || []).join(', ')), 'Highest first, separated by commas.')}
-      ${field('Points for each level', inp('awPoints', ((c.awards || {}).points || []).join(', ')), 'Optional, for sweepstakes, like 5, 4, 3, 1.')}${field('Sweepstakes award', inp('awSweeps', (c.awards || {}).sweeps || ''), 'Optional, like Blue and Gold Award.')}</div>
+      ${field('Points for each level', inp('awPoints', ((c.awards || {}).points || []).join(', ')), 'Optional, for sweepstakes, like 5, 4, 3, 1.')}${field('Sweepstakes award', inp('awSweeps', (c.awards || {}).sweeps || ''), 'Optional, like Blue and Gold Award.')}
+      ${field('Top score', inp('awMax', (c.awards || {}).max || 100, 'type="number" min="1" class="num"'), 'For scored contests.')}${field('Score cutoffs for each level', inp('awCutoffs', ((c.awards || {}).cutoffs || []).join(', ')), 'For scored contests, highest first, like 800, 600, 0.')}</div>
     ${field('How judging works', `<textarea name="awRounds" rows="2">${esc((c.awards || {}).rounds || '')}</textarea>`)}
     <button class="btn primary">Save setup</button></form>`;
 }
@@ -38,7 +39,7 @@ FORM.saveSetup = async (f, d) => {
   const H = S.data.host, c = draftCfg();
   const list = v => String(v || '').split(',').map(s => s.trim()).filter(Boolean);
   Object.assign(c, { name: d.name, intro: d.intro, payGate: d.payGate, conferences: list(d.conferences), divisions: list(d.divisions), schoolFee: +d.schoolFee || 0,
-    awards: { method: d.awMethod, levels: list(d.awLevels), points: list(d.awPoints).map(Number), sweeps: d.awSweeps, rounds: d.awRounds } });
+    awards: { method: d.awMethod, levels: list(d.awLevels), points: list(d.awPoints).map(Number), sweeps: d.awSweeps, rounds: d.awRounds, max: +d.awMax || 100, cutoffs: list(d.awCutoffs).map(Number) } });
   for (const k of Object.keys(c.dates)) c.dates[k] = d['d_' + k] || '';
   Object.assign(c.pay, { payTo: d.payTo, memo: d.memo, address: d.address, note: d.note });
   H.config = await Api.call('saveConfig', { c: H.rec.id, config: c, hostName: d.hostName, hosts: d.hosts });
@@ -170,3 +171,101 @@ function hostEntries(H) {
     </tbody></table><p class="muted">Judging and results come next.</p></section>`;
 }
 CHG.ecat = el => { S.ui.ecat = el.value; render(); };
+
+/* ----- judges: sign-ups, ties to schools, assignments ----- */
+async function hostJudges(H) {
+  const G = S.data.hj = S.data.hj && !S.ui.jreload ? S.data.hj : await Api.call('judgingLoad', { c: H.rec.id }); S.ui.jreload = false;
+  const J = G.J, link = `${location.origin}/#/c/${H.rec.slug}/judge`, two = L.twoRounds(G.method), byId = Object.fromEntries(G.judges.map(j => [j.id, j]));
+  const school = id => (G.schools.find(s => s.id === id) || {}).school || '';
+  const jrow = j => `<tr><td><b>${esc(j.name)}</b><br><span class="muted">${esc(j.email)}${j.phone ? ' · ' + esc(j.phone) : ''}</span>${j.bio ? `<br><span class="small">${esc(j.bio)}</span>` : ''}</td>
+    <td>${(j.affil || []).map(school).filter(Boolean).map(esc).join(', ') || '<span class="muted">None</span>'}${j.affilText ? `<br><span class="muted">${esc(j.affilText)}</span>` : ''}
+      <details><summary class="link">Edit ties</summary><div class="checks">${G.schools.map(s => `<label class="check"><input type="checkbox" data-chg="jAffil" data-id="${j.id}" value="${s.id}"${(j.affil || []).includes(s.id) ? ' checked' : ''}> ${esc(s.school)}</label>`).join('')}</div></details></td>
+    <td>${(j.areas || []).length ? j.areas.map(a => esc(L.AREAS[a])).join(', ') : 'Anything'}</td><td>${j.load}</td>
+    <td>${j.signed ? `<button class="link" data-act="openProof" data-path="${esc(j.signed.path)}">Signed</button>` : J.agreement.length ? '<span class="muted">Not yet</span>' : '—'}</td>
+    <td>${j.status === 'approved' ? '<span class="ok">Approved</span>' : `<button class="btn small primary" data-act="jApprove" data-id="${j.id}">Approve</button>`} <button class="link bad" data-act="jRemove" data-id="${j.id}">Remove</button></td></tr>`;
+  const approved = G.judges.filter(j => j.status === 'approved');
+  const crow = c => {
+    const chips = c.judges.map(id => byId[id] ? `<span class="chip">${esc(byId[id].name)}${c.sub[id] ? ` <span class="muted">${c.sub[id].done}/${c.sub[id].of}</span>${c.sub[id].submitted ? ' <b class="ok">✓</b>' : ''}` : ''}<button class="x" data-act="jUnassign" data-cat="${c.id}" data-id="${id}" aria-label="Take ${esc(byId[id].name)} off ${esc(c.name)}">×</button></span>` : '').join('');
+    const tb = c.tiebreak.map(id => byId[id] ? `<span class="chip tb">${esc(byId[id].name)} (tiebreak)<button class="x" data-act="jUntie" data-cat="${c.id}" data-id="${id}" aria-label="Remove tiebreaker">×</button></span>` : '').join('');
+    const reopen = Object.entries(c.sub).filter(([, x]) => x.submitted).map(([id]) => `<button class="link" data-act="jReopen" data-cat="${c.id}" data-id="${id}">Reopen for ${esc((byId[id] || {}).name || 'judge')}</button>`).join(' ');
+    const files = Object.entries(c.sub).flatMap(([id, x]) => (x.files || []).map(f => `<button class="link" data-act="openProof" data-path="${esc(f.path)}">${esc((byId[id] || {}).name || '')}: ${esc(f.name)}</button>`)).join(' ');
+    return `<tr><td><b>${esc(c.name)}</b><br><span class="muted">${plural(c.entries, 'entry', 'entries')}${c.held ? `, ${c.held} held for payment` : ''}${c.round > 1 ? ' · finals' : ''}${c.final ? ' · final' : ''}</span></td>
+      <td>${inp('need', c.need, `type="number" min="1" max="9" class="num" data-chg="jNeed" data-cat="${c.id}" aria-label="Judges per entry for ${esc(c.name)}"`)}</td><td>${c.entries ? (c.uncovered ? `<span class="bad">${c.uncovered} need${c.uncovered === 1 ? 's' : ''} a judge</span>` : '<span class="ok">Covered</span>') : '—'}</td>
+      <td>${chips}${tb}<div class="row tight"><select data-chg="jAssign" data-cat="${c.id}" aria-label="Add a judge to ${esc(c.name)}">${opt('', 'Add a judge…', '')}${approved.filter(j => !c.judges.includes(j.id) && !c.tiebreak.includes(j.id)).map(j => opt(j.id, j.name + ((j.areas || []).length && !j.areas.includes(c.area) ? ' (other area)' : ''), '')).join('')}</select>
+        ${two ? `<select data-chg="jTie" data-cat="${c.id}" aria-label="Add a tiebreaker">${opt('', 'Add a tiebreaker…', '')}${approved.filter(j => !c.judges.includes(j.id) && !c.tiebreak.includes(j.id)).map(j => opt(j.id, j.name, '')).join('')}</select>` : ''}</div>${reopen ? `<div>${reopen}</div>` : ''}${files ? `<div class="small">Uploads: ${files}</div>` : ''}</td>
+      <td>${inp('cdl', c.deadline, `type="date" data-chg="jCatDl" data-cat="${c.id}" aria-label="Deadline for ${esc(c.name)}"`)}</td></tr>`;
+  };
+  return `<section class="card"><h2>Judges</h2>
+    <p>Send judges this link to sign up: <code>${esc(link)}</code> <button class="btn small" data-act="copyLink" data-k="${esc(link)}">Copy</button></p>
+    <form data-form="jSettings"><div class="grid3">${field('Judging due', inp('deadline', J.deadline, 'type="date"'))}${field('Signed agreement due', inp('agreementDue', J.agreementDue, 'type="date"'))}
+      ${field('Judges\' comments go to schools', `<select name="feedback">${opt('with-results', 'With the results', J.feedback)}${opt('never', 'Never (hosts only)', J.feedback)}</select>`)}</div>
+      <label class="check"><input type="checkbox" name="autoApprove"${J.autoApprove ? ' checked' : ''}> Approve judges as soon as they sign up</label>
+      ${field('Comment library', `<textarea name="library" rows="5" placeholder="One comment per line">${esc((J.library || []).join('\n'))}</textarea>`, 'Judges click or drag these onto an entry or a photo.')}
+      <button class="btn primary">Save judging settings</button></form>
+    <h3>Judge agreement</h3><p class="muted">Upload the agreement or contract judges must sign. They download it, sign it and upload it back.</p>
+    <ul class="plain">${J.agreement.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a> <button class="link bad" data-act="agrDel" data-path="${esc(f.path)}">Remove</button></li>`).join('') || '<li class="muted">None yet</li>'}</ul>
+    <label class="btn file">Upload agreement<input type="file" accept="application/pdf,image/*,.doc,.docx" data-chg="agrFile" hidden></label></section>
+    <section class="card"><h2>${plural(G.judges.length, 'judge')}</h2>
+    <div class="scroll"><table class="grid"><thead><tr><th>Judge</th><th>Ties to schools</th><th>Can judge</th><th>Entries</th><th>Agreement</th><th></th></tr></thead><tbody>${G.judges.map(jrow).join('') || '<tr><td colspan="6" class="muted">No judges yet. Share the sign-up link or add one below.</td></tr>'}</tbody></table></div>
+    <form class="row" data-form="jAdd">${inp('email', '', 'type="email" placeholder="Judge\'s email" required aria-label="Judge email"')}${inp('name', '', 'placeholder="Name" aria-label="Judge name"')}<button class="btn">Add judge</button></form></section>
+    <section class="card"><div class="row"><h2 class="grow">Assignments</h2><button class="btn primary" data-act="jAuto">Assign judges automatically</button></div>
+    <p class="muted">Judges never see entries from schools they're tied to. ${two ? 'A tiebreaker sees only the entries the first judges split on.' : ''} Assigning automatically fills each contest until every entry has enough judges, spreading the work evenly.</p>
+    <div class="scroll"><table class="grid"><thead><tr><th>Contest</th><th>Judges per entry</th><th>Coverage</th><th>Judges</th><th>Due</th></tr></thead><tbody>${G.cats.filter(c => c.entries || c.judges.length).map(crow).join('') || '<tr><td colspan="5" class="muted">No entries yet.</td></tr>'}</tbody></table></div></section>`;
+}
+const jre = async p => { await p; S.ui.jreload = true; render(); };
+ACT.copyLink = async el => { try { await navigator.clipboard.writeText(el.dataset.k); toast('Link copied.'); } catch (e) { toast(el.dataset.k); } };
+FORM.jSettings = async (f, d) => { await Api.call('judgingSave', { c: S.data.host.rec.id, settings: { deadline: d.deadline, agreementDue: d.agreementDue, feedback: d.feedback, autoApprove: !!d.autoApprove, library: d.library } }); toast('Judging settings saved.'); S.ui.jreload = true; render(); };
+FORM.jAdd = (f, d) => jre(Api.call('judgeAdd', { c: S.data.host.rec.id, email: d.email, name: d.name }));
+ACT.jApprove = el => jre(Api.call('judgeSet', { c: S.data.host.rec.id, id: el.dataset.id, patch: { status: 'approved' } }));
+ACT.jRemove = async el => { if (!(await ask('Remove this judge? Their assignments are cleared.', 'Remove'))) return; jre(Api.call('judgeSet', { c: S.data.host.rec.id, id: el.dataset.id, patch: { remove: true } })); };
+CHG.jAffil = el => { const id = el.dataset.id, affil = $$(`input[data-chg=jAffil][data-id="${id}"]:checked`).map(x => x.value); jre(Api.call('judgeSet', { c: S.data.host.rec.id, id, patch: { affil } })); };
+const catOf = id => S.data.hj.cats.find(c => c.id === id);
+CHG.jAssign = el => { if (!el.value) return; const c = catOf(el.dataset.cat); jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: c.id, judges: c.judges.concat(el.value) })); };
+ACT.jUnassign = el => { const c = catOf(el.dataset.cat); jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: c.id, judges: c.judges.filter(x => x !== el.dataset.id) })); };
+CHG.jTie = el => { if (!el.value) return; const c = catOf(el.dataset.cat); jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: c.id, tiebreak: c.tiebreak.concat(el.value) })); };
+ACT.jUntie = el => { const c = catOf(el.dataset.cat); jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: c.id, tiebreak: c.tiebreak.filter(x => x !== el.dataset.id) })); };
+CHG.jNeed = el => jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: el.dataset.cat, need: +el.value }));
+CHG.jCatDl = el => jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: el.dataset.cat, deadline: el.value }));
+ACT.jReopen = el => jre(Api.call('reopenJudge', { c: S.data.host.rec.id, cat: el.dataset.cat, judge: el.dataset.id }));
+ACT.jAuto = async () => { const r = await Api.call('autoAssign', { c: S.data.host.rec.id }); toast(`Added ${plural(r.added, 'assignment')}.${r.short.length ? ' Still short: ' + r.short.join('; ') : ''}`, r.short.length ? 'bad' : '', 9000); S.ui.jreload = true; render(); };
+CHG.agrFile = async el => { const f = el.files[0]; if (!f) return; toast('Uploading…'); await uploadFile(f, { c: S.data.host.rec.id, kind: 'agreement' }); S.ui.jreload = true; toast('Agreement uploaded.'); render(); };
+ACT.agrDel = el => jre(Api.call('judgingSave', { c: S.data.host.rec.id, settings: { removeAgreement: el.dataset.path } }));
+
+/* ----- results: combine the judges' marks, approve, release ----- */
+async function hostResults(H) {
+  const R = S.data.hr = await Api.call('resultsLoad', { c: H.rec.id, cat: S.ui.rcat || '' }); S.ui.rcat = R.cat.id;
+  const lv = R.levels, two = L.twoRounds(R.method), markTxt = m => m.who + ': ' + (m.thumb ? (m.thumb > 0 ? 'up' : 'down') : m.level != null && m.level >= 0 ? lv[m.level] : m.rank ? '#' + m.rank : m.score != null ? m.score : m.level === -1 ? 'no award' : '—');
+  const who = o => `${esc(o.num)}</td><td>${esc(o.name)}${o.div ? ` <span class="muted">${esc(o.div)}</span>` : ''}</td><td>${esc(o.school)}`;
+  const comments = o => o.marks.filter(m => m.comment).map(m => `<div class="small"><b>${esc(m.who)}:</b> ${esc(m.comment)}</div>`).join('');
+  let body = '';
+  if (two && R.round === 1) {
+    const sp = R.screen.filter(o => o.status === 'split').length, wait = R.screen.filter(o => o.status === 'waiting').length;
+    body = `<h3>${R.method === 'select' ? 'Selecting finalists' : 'Screening'}</h3><p class="muted">${R.screen.filter(o => o.status === 'advance').length} advancing, ${sp} split, ${wait} waiting for judges. ${sp ? 'Add a tiebreaker on the Judges tab, or check the splits you want to keep.' : ''}</p>
+      <table class="grid"><thead><tr><th>Advance</th><th>Number</th><th>Student</th><th>School</th><th>Votes</th><th>Status</th></tr></thead><tbody>
+      ${R.screen.map(o => `<tr class="${o.status}"><td><input type="checkbox" class="adv" value="${o.row}"${o.status === 'advance' ? ' checked' : ''} aria-label="Advance ${esc(o.num)}"></td><td>${who(o)}</td><td>${o.marks.map(markTxt).join(', ') || '—'}${comments(o)}</td><td>${{ advance: '<span class="ok">Advances</span>', out: 'Out', split: '<b class="bad">Split</b>', waiting: '<span class="muted">Waiting</span>' }[o.status]}</td></tr>`).join('')}</tbody></table>
+      <button class="btn primary" data-act="rFinals">Send checked entries to the finals</button>`;
+  } else if (R.results) {
+    const fin = R.final ? Object.fromEntries(R.final.list.map(x => [x.row, x.level])) : null;
+    body = `${two ? `<p class="muted">Finals: ${plural(R.results.length, 'entry', 'entries')}. <button class="link" data-act="rBack">Back to ${R.method === 'select' ? 'selection' : 'screening'}</button></p>` : ''}
+      <table class="grid"><thead><tr><th>Number</th><th>Student</th><th>School</th><th>Judges</th><th>${R.mode === 'rank' ? 'Rank total' : R.mode === 'score' ? 'Average' : R.mode === 'place' ? 'Points' : ''}</th><th>Award</th></tr></thead><tbody>
+      ${R.results.map(o => `<tr><td>${who(o)}</td><td>${o.marks.map(markTxt).join(', ') || '<span class="muted">Not judged yet</span>'}${comments(o)}</td><td>${R.mode === 'rank' ? o.sum : R.mode === 'score' ? (o.avg == null ? '—' : o.avg) : R.mode === 'place' ? o.key : ''}</td>
+        <td><select class="award" data-row="${o.row}"${fin ? ' disabled' : ''} aria-label="Award for ${esc(o.num)}">${opt('-1', 'No award', String(fin ? (fin[o.row] ?? -1) : o.proposed))}${lv.map((l, k) => opt(String(k), l, String(fin ? (fin[o.row] ?? -1) : o.proposed))).join('')}</select></td></tr>`).join('')}</tbody></table>
+      ${R.final ? `<p class="ok">Approved ${esc(new Date(R.final.at).toLocaleString())}.</p><button class="btn" data-act="rUndo">Change these results</button>` : `<p class="muted">The awards are proposed from the judges' marks. Change any you need, then approve.</p><button class="btn primary" data-act="rApprove">Approve ${esc(R.cat.name)} results</button>`}`;
+  }
+  const pub = `${location.origin}/#/c/${H.rec.slug}/results`;
+  return `<section class="card"><h2>Results</h2>
+    <div class="row"><select data-chg="rcat" aria-label="Contest">${R.cats.map(c => opt(c.id, (c.final ? '✓ ' : '') + c.name + (c.round > 1 ? ' (finals)' : ''), R.cat.id)).join('')}</select>
+      <span class="muted">${R.cats.filter(c => c.final).length} of ${R.cats.length} approved${R.held ? ` · ${R.held} held for payment` : ''}</span></div>
+    ${body}</section>
+    <section class="card"><h2>Release</h2><label class="check"><input type="checkbox" data-chg="rRelease"${R.released ? ' checked' : ''}> Results are public${R.feedback === 'with-results' ? ', and schools can read the judges\' comments' : ''}</label>
+      <p>Results page: <a href="#/c/${esc(H.rec.slug)}/results">${esc(pub)}</a>. Only approved contests show, with a gallery of winning photos and designs.</p>
+      <button class="btn" data-act="rCsv">Download approved results (CSV)</button>
+      ${R.sweeps.length ? `<h3>Sweepstakes</h3><table class="grid small"><thead><tr><th>School</th><th>Points</th></tr></thead><tbody>${R.sweeps.map(s => `<tr><td>${esc(s.school)}</td><td>${s.pts}</td></tr>`).join('')}</tbody></table>` : ''}</section>`;
+}
+CHG.rcat = el => { S.ui.rcat = el.value; render(); };
+ACT.rFinals = async () => { const rows = $$('input.adv:checked').map(x => x.value); if (!rows.length) { toast('Check at least one entry.'); return; } await Api.call('startFinals', { c: S.data.host.rec.id, cat: S.ui.rcat, rows }); toast(plural(rows.length, 'entry', 'entries') + ' sent to the finals. Judges now see them.'); render(); };
+ACT.rBack = async () => { if (!(await ask('Go back to screening? Finals marks are kept but the finals list is cleared.', 'Go back'))) return; await Api.call('startFinals', { c: S.data.host.rec.id, cat: S.ui.rcat, rows: [] }); render(); };
+ACT.rApprove = async () => { const list = $$('select.award').map(s => ({ row: s.dataset.row, level: +s.value })).filter(x => x.level >= 0); await Api.call('finalize', { c: S.data.host.rec.id, cat: S.ui.rcat, list }); toast('Results approved.'); render(); };
+ACT.rUndo = async () => { await Api.call('finalize', { c: S.data.host.rec.id, cat: S.ui.rcat, undo: true }); render(); };
+CHG.rRelease = async el => { await Api.call('judgingSave', { c: S.data.host.rec.id, settings: { released: el.checked } }); toast(el.checked ? 'Results released.' : 'Results hidden again.'); };
+ACT.rCsv = async () => { const r = await Api.call('results', { c: S.data.host.rec.id, preview: true }); if (!r.released) { toast('Release the results first, or approve some contests.'); return; } const out = [['Contest', 'Award', 'Number', 'Student', 'School']]; for (const c of r.cats) for (const w of c.winners) out.push([c.name, w.award, w.num, w.name, w.school]); csv('results.csv', out); };

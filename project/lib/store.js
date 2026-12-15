@@ -56,6 +56,13 @@ function supabaseStore() {
         if (!r.ok || !(j.signedURL || j.signedUrl)) throw new Error('That file could not be opened.');
         return base() + '/storage/v1' + (j.signedURL || j.signedUrl) + (name ? '&download=' + encodeURIComponent(name) : '');
       },
+      async signMany(paths) {      // one request for a whole judging queue
+        if (!paths.length) return {};
+        const r = await fetch(base() + '/storage/v1/object/sign/' + this.bucket(), { method: 'POST', headers: headers(), body: JSON.stringify({ expiresIn: 3600, paths }) });
+        const j = await r.json().catch(() => []), out = {};
+        if (Array.isArray(j)) for (const x of j) if (x && x.path && (x.signedURL || x.signedUrl)) out[x.path] = base() + '/storage/v1' + (x.signedURL || x.signedUrl);
+        return out;
+      },
       async exists(path) { const r = await fetch(base() + '/storage/v1/object/info/' + this.bucket() + '/' + path, { headers: headers() }); return r.ok; },
       async remove(paths) { if (!paths.length) return; await fetch(base() + '/storage/v1/object/' + this.bucket(), { method: 'DELETE', headers: headers(), body: JSON.stringify({ prefixes: paths }) }); }
     }
@@ -79,6 +86,7 @@ function memoryStore() {
     files: {      // test stand-in: the test server keeps uploaded bytes in memory
       async signUpload(path, type) { return { url: '/__files/put?path=' + encodeURIComponent(path), method: 'PUT', headers: { 'Content-Type': type || 'application/octet-stream' } }; },
       async signDownload(path, name) { return '/__files/get?path=' + encodeURIComponent(path) + (name ? '&name=' + encodeURIComponent(name) : ''); },
+      async signMany(paths) { const o = {}; for (const p of paths) o[p] = '/__files/get?path=' + encodeURIComponent(p); return o; },
       async exists(path) { return !!(global.__memFiles && global.__memFiles[path]); },
       async remove(paths) { for (const p of paths) if (global.__memFiles) delete global.__memFiles[p]; }
     }

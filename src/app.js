@@ -12,12 +12,14 @@ const INP = {};
 const page = (sub, body) => mast(sub) + `<main class="wrap">${body}</main>`;
 const loading = sub => page(sub, '<p class="muted">Loading…</p>');
 
+let renderTok = 0;
 async function render() {
   const fh = Auth.fromHash();
   if (fh) { S.meChecked = false; if (fh.error) setTimeout(() => toast(fh.error + ' Ask for a new link.', 'bad', 8000), 50); else if (fh.type === 'signup') setTimeout(() => toast('Your email is confirmed. You are signed in.'), 50); }
-  const r = route(), app = $('#app');
+  const r = route(), app = $('#app'), tok = ++renderTok;      // a newer render wins if two overlap
   if (r[0] === 'go' || r[0] === 'write') { app.innerHTML = studentView(r); afterStudent(); return; }
   const conf = await Auth.conf().catch(() => ({ ready: true }));
+  if (tok !== renderTok) return;
   if (conf.ready === false) { app.innerHTML = setupView(); return; }
   if (!S.meChecked) { S.meChecked = true; try { S.me = await Api.call('whoami'); } catch (e) { S.me = null; } }
   let html;
@@ -26,11 +28,15 @@ async function render() {
     else if (r[0] === 'signin') html = signinView();
     else if (r[0] === 'newpw') html = S.me ? newPasswordView() : signinView();
     else if (r[0] === 'new') html = S.me ? newContestView() : signinView('new');
+    else if (r[0] === 'c' && r[2] === 'judge' && r[3]) html = S.me ? await judgeCatView(r[1], r[3]) : signinView('c/' + r[1] + '/judge/' + r[3]);
+    else if (r[0] === 'c' && r[2] === 'judge') html = S.me ? await judgeHomeView(r[1]) : signinView('c/' + r[1] + '/judge');
+    else if (r[0] === 'c' && r[2] === 'results') html = await resultsView(r[1]);
     else if (r[0] === 'c' && r[2] === 'school') html = S.me ? await adviserView(r[1]) : signinView('c/' + r[1] + '/school');
     else if (r[0] === 'c') html = await contestView(r[1]);
     else if (r[0] === 'host') html = S.me ? await hostView(r[1]) : signinView('host/' + r[1]);
     else html = page('', '<p>That page was not found. <a href="#/">Go to the front page.</a></p>');
   } catch (e) { html = page('', `<div class="card warn"><p>${esc(e.message)}</p><p><a href="#/">Front page</a></p></div>`); }
+  if (tok !== renderTok) return;
   app.innerHTML = html;
   afterRender();
 }
@@ -65,7 +71,7 @@ async function contestView(slug) {
   const d = c.dates, byArea = a => c.cats.filter(x => x.area === a);
   const list = cats => `<ul class="clist">${cats.map(x => `<li><b>${esc(x.name)}</b> <span class="muted">${catFacts(x, c).join(' · ')}</span></li>`).join('')}</ul>`;
   const btn = L.regOpen(c, Api.now()) ? `<a class="btn primary" href="#/c/${esc(slug)}/school">Register your school</a>` : `<a class="btn" href="#/c/${esc(slug)}/school">Your school's page</a>`;
-  return page(esc(c.name), `<section class="hero"><h1>${esc(c.name)}</h1>${c.host ? `<p class="muted">Hosted by ${esc(c.host)}</p>` : ''}${c.intro ? mdLite(c.intro) : ''}<p>${btn}</p></section>
+  return page(esc(c.name), `<section class="hero"><h1>${esc(c.name)}</h1>${c.host ? `<p class="muted">Hosted by ${esc(c.host)}</p>` : ''}${c.intro ? mdLite(c.intro) : ''}<p>${c.released ? `<a class="btn primary" href="#/c/${esc(slug)}/results">See the results</a> ` : ''}${btn} <a class="btn" href="#/c/${esc(slug)}/judge">Judge this contest</a></p></section>
     <section class="card"><h2>Dates</h2><table class="kv">
       <tr><th>Registration deadline</th><td>${esc(L.niceDate(d.regDeadline))}</td></tr>
       <tr><th>Contest window</th><td>${esc(L.niceDate(d.windowStart))} to ${esc(L.niceDate(d.windowEnd))}</td></tr>
@@ -157,4 +163,16 @@ document.addEventListener('submit', async e => {
   finally { if (b && document.contains(b)) b.disabled = false; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) ACT.askNo(); });
-window.addEventListener('hashchange', () => { S.ui.page = null; render(); });
+window.addEventListener('hashchange', () => { S.ui.page = null; S.data.jc = null; render(); });
+
+/* ----- public results with a gallery of winning photos and designs ----- */
+async function resultsView(slug) {
+  const R = await Api.call('results', { c: slug });
+  if (!R.released) return page(`<a href="#/c/${esc(slug)}">${esc(R.name)}</a>`, '<section class="card"><h1>Results</h1><p>Results aren\'t posted yet. Check back after judging.</p></section>');
+  const cat = c => `<section class="card"><h2>${esc(c.name)}</h2>
+    ${c.winners.some(w => w.pic) ? `<div class="gallery">${c.winners.filter(w => w.pic).map(w => `<figure><img src="${esc(w.pic)}" alt="${esc(c.name + ', ' + w.award + ': ' + w.name)}" loading="lazy"><figcaption><b>${esc(w.award)}</b> ${esc(w.name)}<br><span class="muted">${esc(w.school)}</span></figcaption></figure>`).join('')}</div>` : ''}
+    <table class="grid small"><tbody>${c.winners.map(w => `<tr><td><b>${esc(w.award)}</b></td><td>${esc(w.name)}${w.div ? ` <span class="muted">${esc(w.div)}</span>` : ''}</td><td>${esc(w.school)}</td></tr>`).join('') || '<tr><td class="muted">No awards.</td></tr>'}</tbody></table></section>`;
+  return page(`<a href="#/c/${esc(slug)}">${esc(R.name)}</a> · Results`, `<section class="hero"><h1>${esc(R.name)}: results</h1></section>
+    ${R.sweeps.length ? `<section class="card"><h2>${esc(R.sweepsName || 'Sweepstakes')}</h2><ol>${R.sweeps.slice(0, 10).map(s => `<li><b>${esc(s.school)}</b> <span class="muted">${s.pts} points</span></li>`).join('')}</ol></section>` : ''}
+    ${R.cats.map(cat).join('') || '<p class="card">No contests have results yet.</p>'}`);
+}
