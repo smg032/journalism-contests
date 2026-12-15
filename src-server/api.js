@@ -20,6 +20,7 @@ const isEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 module.exports = async (req, res) => {
   const send = (code, obj) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(obj)); };
+  if (req.method === 'GET' && /[?&]health\b/.test(req.url || '')) return send(200, await health());
   if (req.method !== 'POST') return send(405, { ok: false, error: 'Use POST.' });
   let body = req.body;
   try { if (typeof body === 'string') body = JSON.parse(body || '{}'); if (!body) body = await readJson(req); }
@@ -36,6 +37,15 @@ function dbError(e) {
   const msg = String((e && e.message) || e);
   if (/fetch failed|ENOTFOUND|ECONNREFUSED|ECONNRESET|getaddrinfo|ETIMEDOUT|UND_ERR/i.test(msg)) return 'The site can\'t reach its database right now. Try again in a few minutes.';
   return msg;
+}
+/* GET /api?health — says whether the database and file storage answer, and nothing else */
+async function health() {
+  const out = { ok: true, keySet: !!(process.env.MOCK_STORE || process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY), db: false, files: false };
+  const why = e => clip(String((e && e.message) || e).replace(/sb_secret_\S+|eyJ[\w.-]+/g, '[key]'), 160);
+  try { await db().all(CL); out.db = true; } catch (e) { out.dbError = why(e); }
+  try { await db().files.signUpload('_health/check.txt'); out.files = true; } catch (e) { out.filesError = why(e); }
+  out.ok = out.db && out.files;
+  return out;
 }
 function readJson(req) { return new Promise((ok, bad) => { let s = ''; req.on('data', c => { s += c; if (s.length > 5e6) bad(new Error('too big')); }); req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch (e) { bad(e); } }); req.on('error', bad); }); }
 
