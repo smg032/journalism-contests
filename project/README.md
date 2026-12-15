@@ -7,11 +7,11 @@ It is a second website that shares Meet Manager's Supabase project, so one login
 
 ## Set it up (about 15 minutes)
 
-1. **GitHub:** make a new repository (for example `journalism-contests`) and upload everything in the `project` folder.
+1. **GitHub:** the code lives in `smg032/journalism-contests`. The built site is the `project` folder.
 2. **Supabase:** open the same project Meet Manager uses.
    - Storage > New bucket > name it `contest-files`, leave **Public** off.
    - Nothing else: the `docs` and `rate_hits` tables Meet Manager made are reused.
-3. **Vercel:** Add New > Project > import the repository. Under Environment Variables add the same values Meet Manager uses:
+3. **Vercel:** Add New > Project > import `journalism-contests`. Set **Root Directory** to `project`. Under Environment Variables add the same values Meet Manager uses:
    - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_ANON_KEY`
    - `ADMIN_EMAILS` (your email)
    - optional `SITE_NAME` (defaults to Deadline) and `CONTEST_BUCKET` (defaults to contest-files)
