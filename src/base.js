@@ -129,9 +129,9 @@ function exifDate(buf) {
 /* ----- small UI pieces ----- */
 function toast(msg, kind, ms) {
   const box = $('#toasts'); if (!box) return; const t = document.createElement('div');
-  t.className = 'toast ' + (kind || ''); t.textContent = msg; box.appendChild(t); setTimeout(() => t.remove(), ms || 4200);
+  t.className = 'toast ' + (kind || ''); t.textContent = msg; box.querySelectorAll('.toast.wait').forEach(x => x.remove()); box.appendChild(t); setTimeout(() => t.remove(), ms || 4200);
 }
-function modal(html) { const m = $('#modal'); m.innerHTML = `<div class="mbox" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; const f = m.querySelector('input,textarea,select,button'); if (f) f.focus(); }
+function modal(html) { const m = $('#modal'); m.innerHTML = `<div class="mbox${/^<div class="wide"/.test(html) ? ' big' : ''}" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; const f = m.querySelector('input,textarea,select,button'); if (f) f.focus(); }
 function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 function ask(text, yes) { return new Promise(ok => { modal(`<p>${esc(text)}</p><div class="row end"><button class="btn" data-act="askNo">Cancel</button><button class="btn primary" data-act="askYes">${esc(yes || 'OK')}</button></div>`); S._ask = ok; }); }
 const field = (label, inner, hint) => `<label class="fld"><span>${esc(label)}</span>${inner}${hint ? `<small>${hint}</small>` : ''}</label>`;

@@ -4,7 +4,7 @@ const R = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
 const out = (f, s) => { const p = path.join(__dirname, 'project', f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
 const logic = R('src/logic.js');
 const names = /module\.exports = \{([^}]+)\}/.exec(logic)[1];
-const order = ['base.js', 'app.js', 'host.js', 'adviser.js', 'student.js', 'judge.js'];
+const order = ['base.js', 'app.js', 'host.js', 'adviser.js', 'library.js', 'student.js', 'judge.js'];
 const tpl = R('src/templates.js'), tnames = /module\.exports = \{([^}]+)\}/.exec(tpl)[1];
 const client = '/* ===== logic.js ===== */\n' + logic.replace(/^if \(typeof module.*$/m, '') + `\nconst L = {${names}};\n`
   + '/* ===== templates.js ===== */\n' + tpl.replace(/^if \(typeof module.*$/m, '') + `\nconst T = {${tnames}};\n`
@@ -14,6 +14,8 @@ const html = R('src/template.html').replace('/*STYLES*/', () => R('src/styles.cs
 out('index.html', html);
 out('lib/logic.js', logic);
 out('lib/templates.js', tpl);
+for (const f of fs.readdirSync(path.join(__dirname, 'vendor'))) { const b = fs.readFileSync(path.join(__dirname, 'vendor', f)); fs.mkdirSync(path.join(__dirname, 'project/vendor'), { recursive: true }); fs.writeFileSync(path.join(__dirname, 'project/vendor', f), b); }
+fs.writeFileSync(path.join(__dirname, 'project/lib/pdf-lib.min.js'), fs.readFileSync(path.join(__dirname, 'vendor/pdf-lib.min.js')));
 out('lib/store.js', R('lib/store.js'));
 out('api/index.js', R('src-server/api.js'));
 out('package.json', JSON.stringify({ name: 'journalism-contests', private: true, version: '0.1.0', description: 'Journalism contest site: registration, timed write-offs, uploads, judging and results.', engines: { node: '22.x' } }, null, 2) + '\n');

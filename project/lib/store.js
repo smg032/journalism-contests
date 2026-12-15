@@ -63,6 +63,14 @@ function supabaseStore() {
         if (Array.isArray(j)) for (const x of j) if (x && x.path && (x.signedURL || x.signedUrl)) out[x.path] = base() + '/storage/v1' + (x.signedURL || x.signedUrl);
         return out;
       },
+      async copy(from, to) {      // entries copy library files, so deleting from the library never breaks an entry
+        const r = await fetch(base() + '/storage/v1/object/copy', { method: 'POST', headers: headers(), body: JSON.stringify({ bucketId: this.bucket(), sourceKey: from, destinationKey: to }) });
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error('The file could not be copied (' + r.status + (j.message ? ': ' + j.message : '') + ').'); }
+      },
+      async put(path, buf, type) {
+        const r = await fetch(base() + '/storage/v1/object/' + this.bucket() + '/' + path, { method: 'POST', headers: headers({ 'Content-Type': type || 'application/octet-stream', 'x-upsert': 'true' }), body: buf });
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error('The file could not be saved (' + r.status + (j.message ? ': ' + j.message : '') + ').'); }
+      },
       async probeBatch() { const r = await fetch(base() + '/storage/v1/object/sign/' + this.bucket(), { method: 'POST', headers: headers(), body: JSON.stringify({ expiresIn: 60, paths: ['_health/none.txt'] }) }); const j = await r.json().catch(() => null); return r.ok && Array.isArray(j) ? true : 'status ' + r.status + ' ' + JSON.stringify(j).slice(0, 120); },
       async exists(path) { const r = await fetch(base() + '/storage/v1/object/info/' + this.bucket() + '/' + path, { headers: headers() }); return r.ok; },
       async remove(paths) { if (!paths.length) return; await fetch(base() + '/storage/v1/object/' + this.bucket(), { method: 'DELETE', headers: headers(), body: JSON.stringify({ prefixes: paths }) }); }
@@ -90,6 +98,8 @@ function memoryStore() {
       async signMany(paths) { const o = {}; for (const p of paths) o[p] = '/__files/get?path=' + encodeURIComponent(p); return o; },
       async probeBatch() { return true; },
       async exists(path) { return !!(global.__memFiles && global.__memFiles[path]); },
+      async copy(from, to) { const m = global.__memFiles = global.__memFiles || {}; if (!m[from]) throw new Error('The file could not be copied (404).'); m[to] = Object.assign({}, m[from]); },
+      async put(path, buf, type) { (global.__memFiles = global.__memFiles || {})[path] = { b: Buffer.from(buf), type }; },
       async remove(paths) { for (const p of paths) if (global.__memFiles) delete global.__memFiles[p]; }
     }
   };

@@ -47,6 +47,7 @@ async function health() {
   try { await db().all(CL); out.db = true; } catch (e) { out.dbError = why(e); }
   try { await db().files.signUpload('_health/check.txt'); out.files = true; } catch (e) { out.filesError = why(e); }
   try { const b = await db().files.probeBatch(); out.judgeFiles = b === true; if (b !== true) out.judgeFilesError = why(b); } catch (e) { out.judgeFiles = false; out.judgeFilesError = why(e); }
+  out.email = !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
   out.ok = out.db && out.files;
   return out;
 }
@@ -172,6 +173,7 @@ async function studentCtx(p) {
 /* ---------- files ---------- */
 const FILE_RULES = { prompt: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg))$/ }, scan: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg|heic|heif))$/ }, photo: { mb: 200, types: /^(application\/pdf|image\/(png|jpeg|gif|tiff|heic|heif)|text\/plain|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/ }, proof: { mb: 15, types: /^(application\/pdf|image\/(png|jpeg))$/ },
   agreement: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg)|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|application\/msword)$/ }, signed: { mb: 15, types: /^(application\/pdf|image\/(png|jpeg|heic|heif))$/ },
+  lib: { mb: 200, types: /^(application\/pdf|image\/(png|jpeg|gif|tiff|heic|heif|webp)|text\/plain|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/ },
   jresult: { mb: 100, types: /^(application\/pdf|image\/(png|jpeg|heic|heif)|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|application\/msword|text\/plain)$/ } };
 const safeName = s => String(s || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80);
 
@@ -254,7 +256,7 @@ const API = {
     for (const w of Object.values(work)) if (w.reg === reg.id) mine[w.row] = w;
     out.reg = regView(cfg, reg, mine);
     const J = await judgingDoc(rec);
-    if (J.released) out.results = await adviserResults(rec, cfg, J, reg);
+    if (J.released) { out.results = await adviserResults(rec, cfg, J, reg); out.cert = J.cert || null; out.hostName = rec.hostName || ''; }
     out.work = workSummary(mine, false);
     out.sessions = Object.values(await col(ns, 'sessions')).filter(s => s.reg === reg.id).map(s => sessionView(s, mine, now));
     if (L.promptsOut(cfg, now)) {
@@ -355,6 +357,7 @@ const API = {
 
   /* ----- files ----- */
   async uploadUrl(p, ctx) {
+    if (p.kind === 'lib') return libUploadUrl(p, ctx);
     const rec = await needContest(p), kind = p.kind, rule = FILE_RULES[kind]; if (!rule) throw new Error('Unknown upload.');
     const type = String(p.type || ''), size = +p.size || 0;
     if (!rule.types.test(type)) throw new Error('That kind of file can\'t be uploaded here. Use PDF, JPG or PNG' + (kind === 'photo' ? ', or a Word file for writing. Videos and podcasts go in as links.' : '.'));
@@ -364,6 +367,7 @@ const API = {
     return Object.assign({ path }, await db().files.signUpload(path, type));
   },
   async attachFile(p, ctx) {
+    if (p.kind === 'lib') return libAttach(p, ctx);
     const rec = await needContest(p), ns = NS(rec.id), pend = await doc(ns, 'pending', String(p.path || '').replace(/\//g, '~'));
     if (!pend) throw new Error('Upload the file again.');
     const f = { path: pend.path, name: clip(p.name, 120), type: clip(p.type, 60), size: +p.size || 0, at: clock() };
@@ -674,7 +678,12 @@ Object.assign(API, {
     if ('library' in x) J.library = (Array.isArray(x.library) ? x.library : String(x.library || '').split('\n')).map(t => clip(String(t).trim(), 300)).filter(Boolean).slice(0, 200);
     if ('released' in x) { J.released = !!x.released; J.releasedAt = J.released ? clock() : 0; }
     if ('removeAgreement' in x) J.agreement = (J.agreement || []).filter(f => f.path !== x.removeAgreement);
-    await put(NS(rec.id), 'judging', 'main', J); return Object.assign({}, J, { cats: undefined });
+    if ('autoMail' in x) J.autoMail = !!x.autoMail;
+    if (x.cert) J.cert = { title: clip(x.cert.title, 120), signer: clip(x.cert.signer, 120), signerTitle: clip(x.cert.signerTitle, 120), note: clip(x.cert.note, 300), color: /^#[0-9a-f]{6}$/i.test(x.cert.color || '') ? x.cert.color : '#1d5fbf', participation: !!x.cert.participation };
+    const wasReleased = !!((await doc(NS(rec.id), 'judging', 'main')) || {}).released;
+    await put(NS(rec.id), 'judging', 'main', J);
+    if (J.released && !wasReleased && J.autoMail) await autoMail(rec, 'results').catch(() => {});
+    return Object.assign({}, J, { cats: undefined });
   },
   async judgeAdd(p, ctx) {
     const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), email = lc(p.email);
@@ -691,7 +700,9 @@ Object.assign(API, {
       for (const id in D.J.cats) { const cj = D.J.cats[id]; cj.judges = (cj.judges || []).filter(j => j !== jud.id); cj.tiebreak = (cj.tiebreak || []).filter(j => j !== jud.id); }
       await put(ns, 'judging', 'main', D.J); return { removed: true };
     }
+    const wasPending = jud.status !== 'approved';
     if (x.status) jud.status = ['approved', 'pending'].includes(x.status) ? x.status : jud.status;
+    if (wasPending && jud.status === 'approved' && D.J.autoMail) await autoMail(rec, 'approved', jud).catch(() => {});
     if (Array.isArray(x.affil)) jud.affil = x.affil.filter(id => D.regs[id]);
     if (Array.isArray(x.areas)) jud.areas = x.areas.filter(a => L.AREAS[a]);
     await put(ns, 'judges', jud.id, jud); return jud;
@@ -745,7 +756,7 @@ Object.assign(API, {
     if (!two || cj.round > 1) { const rows = two ? live.filter(e => cj.finals.includes(e.row)).map(e => e.row) : live.map(e => e.row), r = two ? 2 : 1, mode = L.modeFor(aw.method, r, aw.levels); out.mode = mode; out.results = view(L.tally(mode, aw.levels, rows, ms(r), Object.assign({}, aw, { judgesFor })), r); }
     out.sweeps = aw.points && aw.points.length ? L.sweeps(aw.points, allFinals(D)) : [];
     out.cats = D.cfg.cats.map(c => ({ id: c.id, name: c.name, final: !!catJ(D.J, c.id).final, round: catJ(D.J, c.id).round }));
-    out.released = !!D.J.released; out.feedback = D.J.feedback;
+    out.released = !!D.J.released; out.feedback = D.J.feedback; out.cert = D.J.cert || null;
     return out;
   },
   async startFinals(p, ctx) {
@@ -769,7 +780,9 @@ Object.assign(API, {
       cats.push({ id: cat.id, name: cat.name, area: cat.area, winners: wins });
     }
     const sig = await db().files.signMany(want.slice(0, 1500)); for (const c of cats) for (const w of c.winners) { w.pic = w.pic ? sig[w.pic] || '' : ''; }
-    return { released: true, name: D.cfg.name, levels: aw.levels, cats, sweeps: aw.points && aw.points.length ? L.sweeps(aw.points, allFinals(D)) : [], sweepsName: aw.sweeps || '' };
+    const host = p.preview && await isHost(p, ctx, rec);
+    const everyone = host && p.all ? D.cfg.cats.flatMap(cat => entriesOf(D, cat.id).map(e => ({ cat: cat.name, num: e.num, name: e.name, school: e.school }))) : undefined;
+    return { released: !!D.J.released, name: D.cfg.name, cert: D.J.cert || null, host: D.rec.hostName || '', everyone, levels: aw.levels, cats, sweeps: aw.points && aw.points.length ? L.sweeps(aw.points, allFinals(D)) : [], sweepsName: aw.sweeps || '' };
   }
 });
 function allFinals(D) {
@@ -790,4 +803,325 @@ async function adviserResults(rec, cfg, J, reg) {
     }
   }
   return out;
+}
+
+/* ===================== the school library: folders of student work kept all year ===================== */
+const crypto2 = require('crypto');
+const LIBNS = email => 'lib:' + lc(email);
+const libDir = email => 'lib/' + crypto2.createHash('sha1').update(lc(email)).digest('hex').slice(0, 16);
+async function libUploadUrl(p, ctx) {
+  const m = await needMe(p, ctx), rule = FILE_RULES.lib, type = String(p.type || ''), size = +p.size || 0;
+  if (!rule.types.test(type)) throw new Error('Use photos (JPG, PNG), PDFs or Word files. Videos and podcasts go in as links.');
+  if (size / 1048576 > rule.mb) throw new Error('Files can be up to ' + rule.mb + ' MB.');
+  const folders = await col(LIBNS(m.email), 'folders'); if (p.target && !folders[p.target]) throw new Error('That folder is gone.');
+  const path = libDir(m.email) + '/' + uid(12) + '-' + safeName(p.name);
+  await put(LIBNS(m.email), 'pending', path.replace(/\//g, '~'), { path, by: m.email, at: clock(), target: clip(p.target, 40) });
+  return Object.assign({ path }, await db().files.signUpload(path, type));
+}
+async function libAttach(p, ctx) {
+  const m = await needMe(p, ctx), ns = LIBNS(m.email), pend = await doc(ns, 'pending', String(p.path || '').replace(/\//g, '~'));
+  if (!pend) throw new Error('Upload the file again.');
+  const meta = p.meta || {}, it = { id: uid(10), folder: pend.target || '', type: 'file', path: pend.path, name: clip(p.name, 160), mime: clip(p.type, 80), size: +p.size || 0, at: clock(),
+    w: +meta.w || 0, h: +meta.h || 0, taken: /^\d{4}-\d{2}-\d{2}$/.test(meta.taken || '') ? meta.taken : '', gray: !!meta.gray, caption: clip(meta.caption, 3000), pages: Math.max(0, Math.round(+meta.pages || 0)), from: clip(meta.from, 20), fromPages: clip(meta.fromPages, 40) };
+  await put(ns, 'items', it.id, it); await drop(ns, 'pending', pend.path.replace(/\//g, '~'));
+  return it;
+}
+const libFolder = (x, old) => ({ id: (old && old.id) || uid(10), name: clip(x.name || (old || {}).name || 'Folder', 120), kind: ['student', 'publication', 'general'].includes(x.kind) ? x.kind : (old || {}).kind || 'general', div: clip(x.div != null ? x.div : (old || {}).div, 40), at: (old && old.at) || clock() });
+async function libPutFolder(email, x) {
+  const ns = LIBNS(email), all = await col(ns, 'folders'), dup = Object.values(all).find(f => lc(f.name) === lc(x.name) && f.kind === (x.kind || 'general'));
+  if (dup) return dup; const f = libFolder(x); await put(ns, 'folders', f.id, f); return f;
+}
+Object.assign(API, {
+  async libLoad(p, ctx) {
+    const m = await needMe(p, ctx), ns = LIBNS(m.email), all = await rows(ns), by = c => all.filter(r => r.col === c && !r.deleted && r.data).map(r => r.data);
+    const items = by('items').sort((a, b) => b.at - a.at), sig = await db().files.signMany(items.filter(i => i.type === 'file' && /^image\//.test(i.mime)).slice(0, 600).map(i => i.path));
+    for (const i of items) if (sig[i.path]) i.thumb = sig[i.path];
+    return { folders: by('folders').sort((a, b) => a.name.localeCompare(b.name)), items };
+  },
+  async libFolderSave(p, ctx) {
+    const m = await needMe(p, ctx), ns = LIBNS(m.email), x = p.folder || {};
+    if (!x.id) return libPutFolder(m.email, x);
+    const old = await doc(ns, 'folders', x.id); if (!old) throw new Error('That folder is gone.');
+    const f = libFolder(x, old); await put(ns, 'folders', f.id, f); return f;
+  },
+  async libFolderDelete(p, ctx) {
+    const m = await needMe(p, ctx), ns = LIBNS(m.email), items = Object.values(await col(ns, 'items')).filter(i => i.folder === p.id);
+    if (items.length && !p.withItems) throw new Error('Move or delete the ' + plural(items.length, 'item') + ' in this folder first.');
+    for (const i of items) { await drop(ns, 'items', i.id); if (i.path) await db().files.remove([i.path]).catch(() => {}); }
+    await drop(ns, 'folders', p.id); return { ok: true };
+  },
+  async libItemLink(p, ctx) {
+    const m = await needMe(p, ctx), url = String(p.url || '').trim(); if (!okUrl(url)) throw new Error('Paste the full link, starting with https://');
+    const it = { id: uid(10), folder: clip(p.folder, 40), type: 'link', url: clip(url, 600), title: clip(p.title, 160), name: clip(p.title || url, 160), caption: clip(p.caption, 3000), at: clock() };
+    await put(LIBNS(m.email), 'items', it.id, it); return it;
+  },
+  async libItemSave(p, ctx) {
+    const m = await needMe(p, ctx), ns = LIBNS(m.email), it = await doc(ns, 'items', p.id); if (!it) throw new Error('That item is gone.');
+    const x = p.patch || {}; if ('folder' in x) it.folder = clip(x.folder, 40); if ('caption' in x) it.caption = clip(x.caption, 3000); if ('name' in x && x.name) it.name = clip(x.name, 160); if ('title' in x) it.title = clip(x.title, 160);
+    await put(ns, 'items', it.id, it); return it;
+  },
+  async libItemDelete(p, ctx) {
+    const m = await needMe(p, ctx), ns = LIBNS(m.email), it = await doc(ns, 'items', p.id); if (!it) return { ok: true };
+    await drop(ns, 'items', it.id); if (it.path) await db().files.remove([it.path]).catch(() => {}); return { ok: true };
+  },
+  async libUrl(p, ctx) {
+    const m = await needMe(p, ctx), it = await doc(LIBNS(m.email), 'items', p.id); if (!it || !it.path) throw new Error('That file is gone.');
+    return { url: await db().files.signDownload(it.path, p.download ? it.name : '') };
+  },
+
+  /* ----- the entry station: one student's work into many contests at once, copied from the library ----- */
+  async enterItems(p, ctx) {
+    const rec = await needContest(p), m = await needMe(p, ctx), cfg = await config(rec); let reg = await myReg(p, ctx, rec); if (!reg) throw new Error('Register your school first.');
+    const name = clip(String(p.name || '').trim(), 160); if (!name) throw new Error('Pick a student first.');
+    const div = (cfg.divisions || []).includes(p.div) ? p.div : ((cfg.divisions || [])[0] || ''), lib = await col(LIBNS(m.email), 'items'), now = clock();
+    const want = (Array.isArray(p.items) ? p.items : []).slice(0, 200).map(x => ({ x, it: lib[x.lib], cat: cfg.cats.find(c => c.id === x.cat) }));
+    const out = want.map(() => ({ ok: false })), roster = (reg.roster || []).map(r => Object.assign({}, r));
+    want.forEach((w, i) => {
+      try {
+        if (!w.it) throw new Error('That library item is gone.'); if (!w.cat || w.cat.kind !== 'upload') throw new Error('Pick a contest that takes files or links.');
+        if (w.it.type === 'link' && w.cat.accept === 'file') throw new Error(w.cat.name + ' takes files, not links.');
+        if (w.it.type === 'file' && w.cat.accept === 'link') throw new Error(w.cat.name + ' takes links, not files.');
+        if (w.it.type === 'file' && w.cat.area === 'photo' && !/^image\//.test(w.it.mime)) throw new Error(w.cat.name + ' takes photos.');
+        checkCatOpen(cfg, w.cat, now);
+        let row = roster.find(r => r.cat === w.cat.id && lc(r.name) === lc(name) && !r.dropped);
+        if (!row) {
+          if (!L.regOpen(cfg, now)) throw new Error(`${name} isn't entered in ${w.cat.name}, and registration closed ${L.niceDate(cfg.dates.regDeadline)}.`);
+          const n = roster.filter(r => r.cat === w.cat.id && !r.dropped).length; if (w.cat.perSchool && n >= w.cat.perSchool) throw new Error(`${w.cat.name} allows ${w.cat.perSchool} per school.`);
+          row = { id: uid(10), cat: w.cat.id, name, div }; roster.push(row);
+        }
+        w.row = row.id; out[i].ok = true;
+      } catch (e) { out[i].error = e.message; }
+    });
+    if (roster.length !== (reg.roster || []).length) reg = await saveReg(rec, { roster }, reg, false, m.email);
+    const ns = NS(rec.id), works = {};
+    for (let i = 0; i < want.length; i++) {
+      const w = want[i]; if (!out[i].ok) continue;
+      try {
+        const row = reg.roster.find(r => r.id === w.row), cat = w.cat, it = w.it;
+        const wk = works[row.id] = works[row.id] || (await doc(ns, 'work', row.id)) || { row: row.id, reg: reg.id, cat: row.cat, num: row.num, data: {} };
+        checkRoom(cat, wk);
+        if (it.type === 'link') {
+          if ((wk.links || []).some(l => l.url === it.url)) throw new Error('That link is already entered.');
+          wk.links = (wk.links || []).concat({ id: uid(8), url: it.url, title: it.title || '', caption: clip(w.x.caption != null ? w.x.caption : it.caption, 3000), at: clock(), lib: it.id });
+        } else {
+          if ((wk.uploads || []).some(u => u.lib === it.id)) throw new Error('That file is already entered here.');
+          const dest = rec.id + '/photo/' + uid(12) + '-' + safeName(it.name); await db().files.copy(it.path, dest);
+          const meta = { w: it.w || 0, h: it.h || 0, taken: it.taken || '', gray: !!it.gray, caption: clip(w.x.caption != null ? w.x.caption : it.caption, 3000) };
+          wk.uploads = (wk.uploads || []).concat(Object.assign({ path: dest, name: it.name, type: it.mime, size: it.size, at: clock(), lib: it.id, pages: it.fromPages || '' }, meta, { k: (wk.uploads || []).length + 1, checks: L.photoChecks(cfg, cat, meta) }));
+        }
+        out[i].num = row.num; out[i].cat = cat.name;
+      } catch (e) { out[i].ok = false; out[i].error = e.message; }
+    }
+    for (const wk of Object.values(works)) await put(ns, 'work', wk.row, wk);
+    return { results: out, entered: out.filter(x => x.ok).length };
+  },
+
+  /* ----- a test meet: fake schools, students, files and judges to try every part of the site ----- */
+  async seedTestMeet(p, ctx) {
+    const m = await needMe(p, ctx); await throttle('seed:' + m.email, 8, 3600);
+    return seedTest(m, String(p.template || 'virtual'));
+  },
+  async deleteTest(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); if (!rec.test) throw new Error('Only test meets can be deleted here.');
+    await drop(CL, 'contests', rec.id); return { ok: true };
+  },
+
+  /* ----- email ----- */
+  async mailLoad(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), g = mailGroups(D);
+    const log = Object.values((await col(NS(rec.id), 'mail')) || {}).sort((a, b) => b.at - a.at).slice(0, 30);
+    return { configured: mailReady(), from: process.env.EMAIL_FROM || '', groups: Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { label: v.label, count: v.list.length, emails: v.list.map(x => x.email) }])), log, autoMail: !!D.J.autoMail, links: mailLinks(D), deadline: D.J.deadline || '', hostName: rec.hostName || '' };
+  },
+  async mailSend(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); await throttle('mail:' + rec.id, 30, 3600);
+    const D = await loadAll(rec), g = mailGroups(D);
+    g.custom = { label: 'Addresses typed in', list: [...new Set(String(p.to || '').toLowerCase().split(/[\s,;]+/).filter(isEmail))].slice(0, 300).map(email => ({ email, name: '' })) };
+    const grp = g[p.group]; if (!grp) throw new Error('Pick who gets this.');
+    const subject = clip(p.subject, 200).trim(), body = clip(p.body, 20000).trim(); if (!subject || !body) throw new Error('Add a subject and a message.');
+    const msgs = grp.list.map(x => ({ to: x.email, subject: fill(subject, x, D), text: fill(body, x, D) }));
+    if (!msgs.length) throw new Error('Nobody is in that group yet.');
+    if (!mailReady()) return { configured: false, to: msgs.map(x => x.to), subject: msgs[0].subject, text: fill(body, { name: '' }, D) };
+    const r = await sendMail(msgs);
+    await put(NS(rec.id), 'mail', uid(10), { at: clock(), group: grp.label, subject, count: r.sent, failed: r.failed });
+    return { configured: true, sent: r.sent, failed: r.failed };
+  }
+});
+
+/* ----- email helpers: sent through Resend when RESEND_API_KEY and EMAIL_FROM are set ----- */
+const mailReady = () => !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+async function sendMail(msgs) {
+  let sent = 0, failed = 0;
+  for (let i = 0; i < msgs.length; i += 100) {
+    const chunk = msgs.slice(i, i + 100).map(x => Object.assign({ from: process.env.EMAIL_FROM, to: [x.to], subject: x.subject, text: x.text }, process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}));
+    const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(chunk) }).catch(() => null);
+    if (r && r.ok) sent += chunk.length; else failed += chunk.length;
+  }
+  return { sent, failed };
+}
+function mailLinks(D) {
+  const base = (process.env.SITE_URL || 'https://journalism-contests.vercel.app').replace(/\/$/, ''), s = D.rec.slug;
+  return { contest: `${base}/#/c/${s}`, school: `${base}/#/c/${s}/school`, judge: `${base}/#/c/${s}/judge`, results: `${base}/#/c/${s}/results` };
+}
+function fill(t, x, D) {
+  const lk = mailLinks(D);
+  return String(t).replace(/\{name\}/g, x.name || 'there').replace(/\{school\}/g, x.school || '').replace(/\{contest\}/g, D.cfg.name).replace(/\{deadline\}/g, D.J.deadline ? L.niceDate(D.J.deadline) : 'the deadline')
+    .replace(/\{judgeLink\}/g, lk.judge).replace(/\{schoolLink\}/g, lk.school).replace(/\{resultsLink\}/g, lk.results).replace(/\{contestLink\}/g, lk.contest).replace(/\{host\}/g, D.rec.hostName || 'The host');
+}
+function mailGroups(D) {
+  const regs = Object.values(D.regs), judges = Object.values(D.judges);
+  const uniq = list => { const seen = new Set(); return list.filter(x => x.email && isEmail(x.email) && !seen.has(x.email) && seen.add(x.email)); };
+  const adv = rs => uniq(rs.map(r => ({ email: lc(r.email), name: r.adviser || '', school: r.school })));
+  const jud = js => uniq(js.map(j => ({ email: lc(j.email), name: j.name || '' })));
+  const workLeft = j => D.cfg.cats.some(cat => { const cj = D.J.cats[cat.id]; if (!cj || !(cj.judges || []).concat(cj.tiebreak || []).includes(j.id) || cj.final) return false; return !(D.jsub[mkey(j.id, cat.id, cj.round || 1)] || {}).submittedAt; });
+  return {
+    advisers: { label: 'Every school', list: adv(regs) },
+    unpaid: { label: 'Schools that haven\'t paid', list: adv(regs.filter(r => ((r.pay || {}).status || 'unpaid') === 'unpaid')) },
+    judges: { label: 'Every approved judge', list: jud(judges.filter(j => j.status === 'approved')) },
+    judgesLeft: { label: 'Judges with work left', list: jud(judges.filter(j => j.status === 'approved' && workLeft(j))) },
+    unsigned: { label: 'Judges who haven\'t signed the agreement', list: (D.J.agreement || []).length ? jud(judges.filter(j => !j.signed)) : [] },
+    pendingJudges: { label: 'Judges waiting for approval', list: jud(judges.filter(j => j.status !== 'approved')) }
+  };
+}
+async function autoMail(rec, what, jud) {
+  if (!mailReady()) return;
+  const D = await loadAll(rec), lk = mailLinks(D);
+  if (what === 'approved' && jud) await sendMail([{ to: jud.email, subject: `You're approved to judge ${D.cfg.name}`, text: `Hi ${jud.name || ''},\n\nThanks for judging ${D.cfg.name}. Your contests and deadlines are here:\n${lk.judge}\n\n${D.rec.hostName || ''}` }]);
+  if (what === 'results') await sendMail(mailGroups(D).advisers.list.map(x => ({ to: x.email, subject: `Results are posted: ${D.cfg.name}`, text: `Hi ${x.name || ''},\n\nResults for ${D.cfg.name} are posted. Your students' awards and the judges' comments are on your school page:\n${lk.school}\n\nAll winners: ${lk.results}\n\n${D.rec.hostName || ''}` })));
+}
+
+/* ===================== test meet generator ===================== */
+const zlib = require('zlib');
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const CRC = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+function crc32(b) { let c = -1; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; }
+function chunk(type, data) { const len = Buffer.alloc(4), crc = Buffer.alloc(4), td = Buffer.concat([Buffer.from(type), data]); len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(td)); return Buffer.concat([len, td, crc]); }
+/* A made-up sports photo: sky, field, players and a ball, different for every seed. */
+function samplePng(w, h, seed) {
+  const r = rng(seed), hue = () => [40 + r() * 200, 40 + r() * 200, 40 + r() * 200].map(Math.round);
+  const sky1 = hue(), sky2 = [235, 240, 250], grass = [30 + r() * 60, 110 + r() * 80, 40 + r() * 40], sun = { x: r() * w, y: r() * h * 0.3, r: 20 + r() * 30 };
+  const people = Array.from({ length: 2 + Math.floor(r() * 3) }, () => ({ x: r() * w * 0.8 + w * 0.1, y: h * (0.45 + r() * 0.2), s: 0.6 + r() * 0.8, c: hue() }));
+  const ball = { x: r() * w, y: h * (0.2 + r() * 0.4), r: 8 + r() * 8 }, raw = Buffer.alloc((w * 3 + 1) * h), horizon = h * 0.62;
+  for (let y = 0; y < h; y++) {
+    raw[y * (w * 3 + 1)] = 0;
+    for (let x = 0; x < w; x++) {
+      let c;
+      if (y < horizon) { const t = y / horizon; c = sky1.map((v, i) => v * (1 - t) + sky2[i] * t); } else c = grass.map(v => v * (0.85 + 0.15 * Math.sin(x / 9)));
+      if ((x - sun.x) ** 2 + (y - sun.y) ** 2 < sun.r ** 2) c = [255, 220, 120];
+      for (const p of people) { const bw = 18 * p.s, bh = 70 * p.s; if (Math.abs(x - p.x) < bw / 2 && y > p.y && y < p.y + bh) c = p.c; if ((x - p.x) ** 2 + (y - p.y + 10 * p.s) ** 2 < (11 * p.s) ** 2) c = [230, 190, 160]; }
+      if ((x - ball.x) ** 2 + (y - ball.y) ** 2 < ball.r ** 2) c = [250, 250, 250];
+      const o = y * (w * 3 + 1) + 1 + x * 3; raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2];
+    }
+  }
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw, { level: 6 })), chunk('IEND', Buffer.alloc(0))]);
+}
+async function samplePdf(pages, label, seed) {
+  const PDFLib = require('../lib/pdf-lib.min.js'), r = rng(seed), d = await PDFLib.PDFDocument.create(), f = await d.embedFont(PDFLib.StandardFonts.HelveticaBold), g = await d.embedFont(PDFLib.StandardFonts.Helvetica);
+  for (let i = 0; i < pages; i++) {
+    const pg = d.addPage([612, 792]), col = () => PDFLib.rgb(0.2 + r() * 0.7, 0.2 + r() * 0.7, 0.2 + r() * 0.7);
+    pg.drawRectangle({ x: 36, y: 430, width: 540, height: 300, color: col() });
+    pg.drawRectangle({ x: 36, y: 220, width: 260, height: 190, color: col() }); pg.drawRectangle({ x: 316, y: 220, width: 260, height: 190, color: col() });
+    pg.drawText(label, { x: 48, y: 690, size: 26, font: f, color: PDFLib.rgb(1, 1, 1) });
+    for (let k = 0; k < 6; k++) pg.drawText('Sample copy for testing. This text stands in for a story, captions and a headline.', { x: 36, y: 190 - k * 16, size: 11, font: g });
+    if (pages > 1) pg.drawText(String(i + 1), { x: 296, y: 30, size: 14, font: f });
+  }
+  return Buffer.from(await d.save());
+}
+const STORY = 'Students at Cedar Ridge High School will have an extra 30 minutes for lunch starting in January after the school board approved a new bell schedule Tuesday night.\n\nThe change follows a semester-long survey in which 71 percent of students said lunch lines left them less than 10 minutes to eat.\n\n"We heard them," Principal Dana Ortiz said. "Tutorials move to the end of the day, and lunch gets the time it needs."\n\nNot everyone agrees. Math teacher Sam Patel said the later dismissal will cut into practice time for athletes.\n\nThe schedule takes effect Jan. 6.';
+const HEADS = [['Board adds 30 minutes to lunch', 'Students say longer break overdue', 'Teachers worry about later end'], ['New schedule starts Jan. 6', 'Tutorials move to end of day']];
+async function seedTest(m, key) {
+  const t = T.makeTemplate(key), today = L.centralDay(clock()), day = d => { const x = new Date(today + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
+  t.name = 'Test meet: ' + t.name; t.payGate = false;
+  t.dates = { regDeadline: day(14), windowStart: day(-1), windowEnd: day(14), photoStart: day(-90), photoEnd: day(14), payDeadline: day(30) };
+  for (const c of t.cats) { c.opens = ''; c.closes = ''; }
+  const all = await col(CL, 'contests'), used = new Set(Object.values(all).map(x => x.slug)); let slug = slugify('test ' + t.name), n = 2; while (used.has(slug)) slug = slugify('test ' + t.name) + '-' + n++;
+  const rec = { id: uid(10), slug, name: t.name, owner: m.email, hosts: [], hostName: 'Test host', created: clock(), test: true }, ns = NS(rec.id), cfg = cleanConfig({}, Object.assign(t, { name: t.name }));
+  const rowsOut = [], doc2 = (meet, c, id, data) => rowsOut.push({ meet, col: c, id, data, deleted: false, updated_at: clock() });
+  doc2(CL, 'contests', rec.id, rec); doc2(ns, 'config', 'main', cfg);
+  // what gets entries: every timed contest, one sent-in contest per area, a portfolio and an in-person contest
+  const timed = cfg.cats.filter(c => ['writing', 'headline', 'copyedit'].includes(c.kind)).slice(0, 6), ups = [];
+  for (const a of Object.keys(L.AREAS)) { const c = cfg.cats.find(x => x.kind === 'upload' && x.area === a && !(x.pieces > 1)); if (c) ups.push(c); }
+  const port = cfg.cats.find(c => c.kind === 'upload' && c.pieces > 1), live = cfg.cats.find(c => c.kind === 'inperson'), seeded = timed.concat(ups, port ? [port] : [], live ? [live] : []);
+  for (const c of timed) {
+    if (c.kind === 'writing') doc2(ns, 'prompts', c.id, { text: 'FACT SHEET (sample for testing)\n\nThe Cedar Ridge ISD board voted 5-2 Tuesday to add 30 minutes to lunch starting Jan. 6. Tutorials move to 3:45 p.m.\n\nPrincipal Dana Ortiz: "We heard them."\n\nMath teacher Sam Patel: "Athletes lose practice time."', notes: 'Look for a strong lead and both sides.' });
+    if (c.kind === 'headline') doc2(ns, 'prompts', c.id, { stories: [{ spec: 'Write a 1-line main headline counting 26-34 and a 2-line secondary headline with each line counting 26-34', text: STORY, lines: L.parseHeadSpec('Write a 1-line main headline counting 26-34 and a 2-line secondary headline with each line counting 26-34') }, { spec: 'Write a 2-line headline with each line counting 22-28', text: 'The new schedule begins Jan. 6, with tutorials moved to the end of the day.', lines: L.parseHeadSpec('Write a 2-line headline with each line counting 22-28') }] });
+    if (c.kind === 'copyedit') doc2(ns, 'prompts', c.id, { parts: { p1: 'There are {less|fewer*} students this year.\nThe team {has*|have} won {its*|their} third title.\nShe {laid*|lay} the papers on the desk.', p2: 'The principle said that alot of students was late to class on monday.', key2: 'principal; a lot; were; Monday', p3: 'Their going to the game at 7 pm friday, the coach said.', key3: "They're; 7 p.m. Friday" } });
+  }
+  // files: a small pool, shared across the test entries
+  const pool = [], pdfs = [], put2 = async (name, buf, type) => { const path = rec.id + '/photo/' + uid(12) + '-' + name; await db().files.put(path, buf, type); return { path, name, type, size: buf.length }; };
+  for (let i = 0; i < 8; i++) pool.push(await put2('sample-photo-' + (i + 1) + '.png', samplePng(480, 320, 1000 + i), 'image/png'));
+  for (let i = 0; i < 3; i++) pdfs.push(await put2('sample-entry-' + (i + 1) + '.pdf', await samplePdf(1, 'Sample entry ' + (i + 1), 77 + i), 'application/pdf'));
+  const LINKS = { video: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', audio: 'https://www.youtube.com/watch?v=YE7VzlLtp-4', online: 'https://example.com/sample-story' };
+  const schools = [{ school: 'Your Test High School', adviser: m.name || 'You', email: m.email, pay: 'unpaid' }, { school: 'Lakeview High (sample)', adviser: 'Pat Lakeview', email: 'pat.lakeview@example.test', pay: 'paid' },
+    { school: 'Riverside High (sample)', adviser: 'Rae Riverside', email: 'rae.riverside@example.test', pay: 'proof' }, { school: 'Cedar Ridge High (sample)', adviser: 'Cy Cedar', email: 'cy.cedar@example.test', pay: 'paid' }];
+  const first = ['Ava', 'Ben', 'Cam', 'Dee', 'Eli', 'Fay', 'Gus', 'Hana', 'Ira', 'Jo', 'Kai', 'Lia'], divs = cfg.divisions || [], regs = [], works = {};
+  let pi = 0;
+  schools.forEach((s, si) => {
+    const reg = { id: uid(10), owner: s.email, email: s.email, school: s.school, adviser: s.adviser, conf: cfg.conferences[si % cfg.conferences.length], created: clock(), pay: { status: s.pay }, roster: [], bill: {} };
+    for (const c of seeded) {
+      const k = c === port ? (si < 2 ? 1 : 0) : c.kind === 'upload' ? 1 + (si % 2) : 2;
+      for (let j = 0; j < Math.min(k, c.perSchool || 9); j++) reg.roster.push({ id: uid(10), cat: c.id, name: first[(si * 3 + j + seeded.indexOf(c)) % first.length] + ' ' + s.school.split(' ')[0], div: divs.length ? divs[(si + j) % Math.min(2, divs.length)] : '' });
+    }
+    L.assignNumbers(cfg, regs, reg); regs.push(reg); doc2(ns, 'regs', reg.id, reg);
+    for (const r of reg.roster) {
+      const c = cfg.cats.find(x => x.id === r.cat), w = { row: r.id, reg: reg.id, cat: c.id, num: r.num, data: {} };
+      if (c.kind === 'writing') { w.data = { text: STORY.replace('Cedar Ridge', s.school.split(' ')[0]) }; w.started = w.savedAt = w.submittedAt = clock(); }
+      else if (c.kind === 'headline') { w.data = { heads: HEADS }; w.started = w.savedAt = w.submittedAt = clock(); }
+      else if (c.kind === 'copyedit') { w.data = { p1: [1, 0, si % 2], p2: { strokes: [{ pts: [[40, 30], [80, 34]], n: 1 }], texts: [{ x: 60, y: 20, t: 'principal', n: 2 }], stamps: [{ s: 'caps', x: 300, y: 30, n: 3 }], seq: 3 }, p3: { strokes: [], texts: [{ x: 20, y: 14, t: "They're", n: 1 }], stamps: [], seq: 1 } }; w.started = w.savedAt = w.submittedAt = clock(); }
+      else if (c.kind === 'upload') {
+        const howMany = c.pieces > 1 ? c.pieces : (c.maxPer && c.maxPer < 2 ? 1 : 2);
+        for (let q = 0; q < howMany; q++) {
+          if (c.accept === 'link') { w.links = (w.links || []).concat({ id: uid(8), url: LINKS[c.area] || LINKS.online + '-' + q, title: 'Sample ' + (c.area === 'video' ? 'video' : c.area === 'audio' ? 'episode' : 'page') + ' ' + (q + 1), caption: '', at: clock() + q }); continue; }
+          const f = c.area === 'photo' || (c.area === 'design' && q % 2) ? pool[(pi++) % pool.length] : pdfs[(pi++) % pdfs.length];
+          if ((w.uploads || []).some(u => u.path === f.path)) continue;
+          const meta = /^image/.test(f.type) ? { w: 480, h: 320, taken: day(-3 - q), gray: false, caption: c.caption === 'none' ? '' : 'Sample caption: a player reaches for the ball during the second half Friday. "We never quit," the coach said.' } : { w: 0, h: 0, taken: '', gray: false, caption: '' };
+          w.uploads = (w.uploads || []).concat(Object.assign({ path: f.path, name: f.name, type: f.type, size: f.size, at: clock() + q, k: (w.uploads || []).length + 1 }, meta, { checks: L.photoChecks(cfg, c, meta) }));
+        }
+      }
+      works[r.id] = w; doc2(ns, 'work', r.id, w);
+    }
+  });
+  // judges: three made-up judges plus you (tied to your own test school, so you never see its entries)
+  const judges = [{ name: 'Sample Judge One', email: 'judge.one@example.test' }, { name: 'Sample Judge Two', email: 'judge.two@example.test' }, { name: 'Sample Judge Three', email: 'judge.three@example.test' }]
+    .map((j, i) => Object.assign({ id: uid(10), status: 'approved', affil: i === 2 ? [regs[1].id] : [], areas: [], agree: true, created: clock(), bio: 'Made up for testing.' }, j));
+  judges.push({ id: uid(10), name: (m.name || 'You') + ' (you)', email: m.email, status: 'approved', affil: [regs[0].id], areas: [], agree: true, created: clock() });
+  for (const j of judges) doc2(ns, 'judges', j.id, j);
+  const J = Object.assign(JDEF(), { deadline: day(21), library: ['Strong lead', 'Watch the background', 'Tighten the crop', 'Great quote', 'Check AP style'], feedback: 'with-results', cats: {} });
+  for (const c of seeded) J.cats[c.id] = { judges: judges.map(j => j.id), tiebreak: [], deadline: '', round: 1, finals: [], final: null, need: 0 };
+  doc2(ns, 'judging', 'main', J);
+  // the made-up judges have already judged, so results have something to add up; your marks are left for you
+  const D = { rec, cfg, regs: Object.fromEntries(regs.map(r => [r.id, r])), work: works, judges: {}, marks: {}, jsub: {}, J }, aw = awardsOf(cfg), mode = L.modeFor(aw.method, 1, aw.levels), lv = aw.levels.length;
+  judges.slice(0, 3).forEach((j, ji) => {
+    const r = rng(500 + ji);
+    for (const c of seeded) {
+      const es = entriesOf(D, c.id).filter(e => !conflicted(j, e)), order = es.map(e => e.row).sort(() => r() - 0.5);
+      es.forEach(e => {
+        const mk = { judge: j.id, row: e.row, cat: c.id, round: 1, at: clock(), thumb: 0, level: null, rank: null, score: null, comment: ['Strong work. The lead pulls me in.', 'Good start; tighten the crop.', 'Nice moment. Watch the background.'][Math.floor(r() * 3)], pins: [] };
+        const pos = order.indexOf(e.row);
+        if (mode === 'thumb') mk.thumb = r() < 0.7 ? 1 : -1;
+        else if (mode === 'rate') mk.level = r() < 0.85 ? Math.floor(r() * lv) : -1;
+        else if (mode === 'place') mk.level = pos < lv ? pos : -1;
+        else if (mode === 'rank') mk.rank = pos < lv ? pos + 1 : 0;
+        else if (mode === 'score') mk.score = Math.round((0.55 + r() * 0.45) * (+aw.max || 100));
+        doc2(ns, 'marks', mkey(j.id, e.row, 1), mk);
+      });
+      doc2(ns, 'jsub', mkey(j.id, c.id, 1), { judge: j.id, cat: c.id, round: 1, submittedAt: clock() });
+    }
+  });
+  // a sample library for you: two students' photos, a yearbook PDF to pick pages from, and a website link
+  const lns = LIBNS(m.email), lroot = libDir(m.email), haveSample = Object.values(await col(lns, 'folders')).some(f => f.name === 'Sample: 2027 Yearbook');
+  if (!haveSample) {
+  const f1 = libFolder({ name: 'Sample: Ava Test', kind: 'student', div: divs[0] || '' }), f2 = libFolder({ name: 'Sample: Ben Test', kind: 'student', div: divs[1] || divs[0] || '' }), f3 = libFolder({ name: 'Sample: 2027 Yearbook', kind: 'publication' });
+  for (const f of [f1, f2, f3]) doc2(lns, 'folders', f.id, f);
+  for (let i = 0; i < 6; i++) {
+    const path = lroot + '/' + uid(12) + '-sample-' + (i + 1) + '.png', buf = samplePng(480, 320, 2000 + i); await db().files.put(path, buf, 'image/png');
+    doc2(lns, 'items', uid(10), { id: undefined, folder: i < 3 ? f1.id : f2.id, type: 'file', path, name: 'sample-' + (i + 1) + '.png', mime: 'image/png', size: buf.length, at: clock() + i, w: 480, h: 320, taken: day(-2 - i), gray: false, caption: 'Sample caption ' + (i + 1) + ': a player celebrates a goal Friday. "It felt amazing," she said.' });
+  }
+  const yb = await samplePdf(12, 'Sample yearbook', 99), ypath = lroot + '/' + uid(12) + '-sample-yearbook.pdf'; await db().files.put(ypath, yb, 'application/pdf');
+  doc2(lns, 'items', uid(10), { folder: f3.id, type: 'file', path: ypath, name: 'Sample 2027 Yearbook.pdf', mime: 'application/pdf', size: yb.length, pages: 12, at: clock() });
+  doc2(lns, 'items', uid(10), { folder: f3.id, type: 'link', url: 'https://example.com/', title: 'Sample news site', name: 'Sample news site', caption: '', at: clock() });
+  }
+  for (const r of rowsOut) if (r.col === 'items' && r.data && !r.data.id) r.data.id = r.id;
+  for (let i = 0; i < rowsOut.length; i += 250) await db().upsert(rowsOut.slice(i, i + 250));
+  return { id: rec.id, slug, schools: regs.length, entries: regs.reduce((t, r) => t + r.roster.length, 0) };
 }

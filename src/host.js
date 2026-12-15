@@ -1,11 +1,12 @@
 /* ---------- Host dashboard: setup, contests, prompts, schools, entries ---------- */
-const HTABS = [['setup', 'Setup'], ['cats', 'Contests'], ['prompts', 'Prompts'], ['schools', 'Schools & invoices'], ['entries', 'Entries'], ['judges', 'Judges'], ['results', 'Results']];
+const HTABS = [['setup', 'Setup'], ['cats', 'Contests'], ['prompts', 'Prompts'], ['schools', 'Schools & invoices'], ['entries', 'Entries'], ['judges', 'Judges'], ['results', 'Results'], ['messages', 'Messages']];
 async function hostView(slug) {
   if (!S.data.host || S.data.hostSlug !== slug || S.ui.reload) { S.data.host = await Api.call('hostLoad', { c: slug }); S.data.hostSlug = slug; S.ui.reload = false; S.ui.draft = null; }
   const H = S.data.host, t = S.ui.htab || 'setup';
-  const body = await { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries, judges: hostJudges, results: hostResults }[t](H);
+  const body = await { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries, judges: hostJudges, results: hostResults, messages: hostMessages }[t](H);
+  const testBar = H.rec.test ? `<div class="status closed testbar">This is a test meet; only you can see it. Try it as a school on <a href="#/c/${esc(H.rec.slug)}/school">your test school's page</a>, or as a judge on <a href="#/c/${esc(H.rec.slug)}/judge">the judging page</a>. <button class="link bad" data-act="delTest">Delete this test meet</button></div>` : '';
   return page(`<a href="#/c/${esc(H.rec.slug)}">${esc(H.config.name)}</a> · Host`, `
-    <nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>${body}`);
+    ${testBar}<nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>${body}`);
 }
 ACT.htab = el => { S.ui.htab = el.dataset.k; S.ui.draft = null; S.ui.jreload = true; render(); };
 const draftCfg = () => (S.ui.draft = S.ui.draft || clone(S.data.host.config));
@@ -257,6 +258,7 @@ async function hostResults(H) {
     <div class="row"><select data-chg="rcat" aria-label="Contest">${R.cats.map(c => opt(c.id, (c.final ? '✓ ' : '') + c.name + (c.round > 1 ? ' (finals)' : ''), R.cat.id)).join('')}</select>
       <span class="muted">${R.cats.filter(c => c.final).length} of ${R.cats.length} approved${R.held ? ` · ${R.held} held for payment` : ''}</span></div>
     ${body}</section>
+    ${certPanel(R)}
     <section class="card"><h2>Release</h2><label class="check"><input type="checkbox" data-chg="rRelease"${R.released ? ' checked' : ''}> Results are public${R.feedback === 'with-results' ? ', and schools can read the judges\' comments' : ''}</label>
       <p>Results page: <a href="#/c/${esc(H.rec.slug)}/results">${esc(pub)}</a>. Only approved contests show, with a gallery of winning photos and designs.</p>
       <button class="btn" data-act="rCsv">Download approved results (CSV)</button>
@@ -269,3 +271,77 @@ ACT.rApprove = async () => { const list = $$('select.award').map(s => ({ row: s.
 ACT.rUndo = async () => { await Api.call('finalize', { c: S.data.host.rec.id, cat: S.ui.rcat, undo: true }); render(); };
 CHG.rRelease = async el => { await Api.call('judgingSave', { c: S.data.host.rec.id, settings: { released: el.checked } }); toast(el.checked ? 'Results released.' : 'Results hidden again.'); };
 ACT.rCsv = async () => { const r = await Api.call('results', { c: S.data.host.rec.id, preview: true }); if (!r.released) { toast('Release the results first, or approve some contests.'); return; } const out = [['Contest', 'Award', 'Number', 'Student', 'School']]; for (const c of r.cats) for (const w of c.winners) out.push([c.name, w.award, w.num, w.name, w.school]); csv('results.csv', out); };
+
+ACT.delTest = async () => { if (!(await ask('Delete this test meet? This can\'t be undone.', 'Delete'))) return; await Api.call('deleteTest', { c: S.data.host.rec.id }); S.meChecked = false; toast('Test meet deleted.'); go(''); };
+
+/* ----- messages: email schools and judges ----- */
+const MAILTPL = {
+  invite: ['Invite judges', 'Will you judge {contest}?', 'Hi,\n\nWould you judge {contest}? Judging is online and blind, and it\'s due {deadline}. Sign up here, and tell us which schools you\'re tied to so you never judge them:\n{judgeLink}\n\nThank you!\n{host}'],
+  remind: ['Judging reminder', 'Reminder: judging for {contest} is due {deadline}', 'Hi {name},\n\nThank you for judging {contest}. Your entries are waiting here, and they\'re due {deadline}:\n{judgeLink}\n\n{host}'],
+  agreement: ['Judge agreement', 'Please sign the judge agreement for {contest}', 'Hi {name},\n\nPlease download the judge agreement, sign it and upload it here:\n{judgeLink}\n\n{host}'],
+  register: ['Registration is open', 'Registration is open: {contest}', 'Hi {name},\n\nRegistration for {contest} is open. The invitation, dates and contests are here:\n{contestLink}\n\nRegister your school and students here:\n{schoolLink}\n\n{host}'],
+  pay: ['Payment reminder', 'Payment reminder: {contest}', 'Hi {name},\n\nOur records don\'t show payment yet for {school}. Your invoice is here, and you can upload a PO or proof of payment on the same page:\n{schoolLink}\n\n{host}'],
+  results: ['Results are posted', 'Results are posted: {contest}', 'Hi {name},\n\nResults for {contest} are posted. Your students\' awards and the judges\' comments are on your school page:\n{schoolLink}\n\nAll winners: {resultsLink}\n\n{host}'],
+  blank: ['Blank message', '', '']
+};
+const TPLFOR = { custom: 'invite', judges: 'remind', judgesLeft: 'remind', unsigned: 'agreement', pendingJudges: 'remind', advisers: 'register', unpaid: 'pay' };
+async function hostMessages(H) {
+  const M = S.data.hm = await Api.call('mailLoad', { c: H.rec.id }), g = S.ui.mgroup || 'custom', t = S.ui.mtpl || TPLFOR[g] || 'blank', tp = MAILTPL[t];
+  const subj = S.ui.msubj != null ? S.ui.msubj : tp[1], body = S.ui.mbody != null ? S.ui.mbody : tp[2];
+  return `<section class="card"><h2>Messages</h2>
+    ${M.configured ? `<p class="ok">Email is connected. Messages go out from ${esc(M.from)}, one to each person.</p>` : `<div class="status closed">Email isn't connected yet, so <b>Send</b> opens your own email with everyone in BCC. To send straight from the site, add <code>RESEND_API_KEY</code> and <code>EMAIL_FROM</code> in Vercel.</div>`}
+    <form data-form="mSend"><div class="grid2">${field('To', `<select name="group" data-chg="mGroup">${opt('custom', 'Addresses I type in', g)}${Object.entries(M.groups).map(([k, v]) => opt(k, `${v.label} (${v.count})`, g)).join('')}</select>`)}
+      ${field('Start from', `<select data-chg="mTpl">${Object.entries(MAILTPL).map(([k, v]) => opt(k, v[0], t)).join('')}</select>`)}</div>
+      ${g === 'custom' ? field('Email addresses', `<textarea name="to" rows="2" placeholder="Separate with commas or new lines">${esc(S.ui.mto || '')}</textarea>`) : `<p class="muted small">${esc((M.groups[g] || { emails: [] }).emails.slice(0, 12).join(', '))}${(M.groups[g] || { emails: [] }).emails.length > 12 ? '…' : ''}</p>`}
+      ${field('Subject', inp('subject', subj, 'required data-inp="mSubj"'))}
+      ${field('Message', `<textarea name="body" rows="9" required data-inp="mBody">${esc(body)}</textarea>`, 'These fill in for each person: {name} {school} {contest} {deadline} {judgeLink} {schoolLink} {contestLink} {resultsLink} {host}')}
+      <button class="btn primary">Send</button></form>
+    <label class="check"><input type="checkbox" data-chg="mAuto"${M.autoMail ? ' checked' : ''}${M.configured ? '' : ' disabled'}> Send automatic emails: when a judge is approved, and when results are released</label></section>
+    ${M.log.length ? `<section class="card"><h2>Sent</h2><table class="grid small"><tbody>${M.log.map(x => `<tr><td>${esc(new Date(x.at).toLocaleString())}</td><td>${esc(x.group)}</td><td>${esc(x.subject)}</td><td>${x.count} sent${x.failed ? `, <span class="bad">${x.failed} failed</span>` : ''}</td></tr>`).join('')}</tbody></table></section>` : ''}`;
+}
+CHG.mGroup = el => { S.ui.mgroup = el.value; S.ui.mtpl = TPLFOR[el.value]; S.ui.msubj = S.ui.mbody = null; render(); };
+CHG.mTpl = el => { S.ui.mtpl = el.value; S.ui.msubj = S.ui.mbody = null; render(); };
+INP.mSubj = el => { S.ui.msubj = el.value; };
+INP.mBody = el => { S.ui.mbody = el.value; };
+CHG.mAuto = el => Api.call('judgingSave', { c: S.data.host.rec.id, settings: { autoMail: el.checked } }).then(() => toast('Saved.'));
+FORM.mSend = async (f, d) => {
+  if (d.group === 'custom') S.ui.mto = d.to;
+  const r = await Api.call('mailSend', { c: S.data.host.rec.id, group: d.group, to: d.to, subject: d.subject, body: d.body });
+  if (r.configured) { toast(`Sent ${plural(r.sent, 'email')}.${r.failed ? ' ' + r.failed + ' failed.' : ''}`, r.failed ? 'bad' : ''); S.ui.msubj = S.ui.mbody = null; render(); return; }
+  const to = r.to.join(','), href = `mailto:?bcc=${encodeURIComponent(to)}&subject=${encodeURIComponent(r.subject)}&body=${encodeURIComponent(r.text)}`;
+  modal(`<h2>Send from your email</h2><p>Email isn't connected to the site yet, so this opens your own email with ${plural(r.to.length, 'person', 'people')} in BCC. {name} can't fill in this way, so it says "there".</p>
+    ${href.length < 1900 ? `<p><a class="btn primary" href="${esc(href)}">Open in my email</a></p>` : '<p class="muted">The list is too long for a link. Copy the addresses and the message instead.</p>'}
+    <div class="row"><button class="btn" data-act="mCopy" data-k="to">Copy addresses</button><button class="btn" data-act="mCopy" data-k="body">Copy message</button><span class="grow"></span><button class="btn" data-act="askNo">Close</button></div>`);
+  S._mail = r; S._ask = () => {};
+};
+ACT.mCopy = async el => { const r = S._mail; try { await navigator.clipboard.writeText(el.dataset.k === 'to' ? r.to.join(', ') : r.subject + '\n\n' + r.text); toast('Copied.'); } catch (e) { toast('Copy failed. Select and copy by hand.', 'bad'); } };
+
+/* ----- certificates ----- */
+function certHtml(list, cert, contest, hostName) {
+  const c = Object.assign({ title: 'Certificate of Achievement', signer: '', signerTitle: '', note: '', color: '#1d5fbf' }, cert || {}), when = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  return `<title>Certificates</title><style>@page{size:letter landscape;margin:0}body{margin:0;font-family:Georgia,'Times New Roman',serif;color:#1d232a}
+    .cert{width:11in;height:8.5in;box-sizing:border-box;padding:.55in;page-break-after:always;display:flex}.frame{flex:1;border:10px double ${c.color};padding:.45in .6in;display:flex;flex-direction:column;align-items:center;text-align:center}
+    .t{font-size:40px;letter-spacing:.04em;color:${c.color};margin:6px 0 2px}.c{font:600 15px system-ui;letter-spacing:.12em;text-transform:uppercase;color:#555}.p{margin-top:22px;font-size:17px}
+    .n{font-size:46px;margin:6px 0;border-bottom:1px solid #999;padding:0 30px 4px}.s{font-size:19px;color:#444}.a{font-size:30px;margin-top:22px;color:${c.color}}.k{font-size:20px;margin-top:4px}
+    .note{margin-top:14px;font-size:15px;color:#555}.sig{margin-top:auto;display:flex;justify-content:space-between;width:100%;font:14px system-ui;color:#333}.sig div{border-top:1px solid #555;padding-top:6px;min-width:3in}</style>
+    ${list.map(x => `<div class="cert"><div class="frame"><div class="c">${esc(contest)}</div><div class="t">${esc(x.award ? c.title : 'Certificate of Participation')}</div><div class="p">presented to</div>
+      <div class="n">${esc(x.name)}</div><div class="s">${esc(x.school || '')}</div>${x.award ? `<div class="a">${esc(x.award)}</div>` : ''}<div class="k">${esc(x.cat || '')}</div>${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}
+      <div class="sig"><div>${esc(c.signer || hostName || '')}${c.signerTitle ? '<br>' + esc(c.signerTitle) : ''}</div><div>${esc(when)}</div></div></div></div>`).join('')}`;
+}
+function printCerts(list, cert, contest, hostName) {
+  if (!list.length) { toast('No certificates to print yet.'); return; }
+  const w = window.open('', '_blank'); w.document.write(certHtml(list, cert, contest, hostName)); w.document.close(); setTimeout(() => w.print(), 400);
+}
+function certPanel(R) {
+  const c = Object.assign({ title: 'Certificate of Achievement', signer: '', signerTitle: '', note: '', color: '#1d5fbf', participation: false }, R.cert || {});
+  return `<section class="card"><h2>Certificates</h2><form data-form="certSave"><div class="grid3">${field('Title', inp('title', c.title))}${field('Signed by', inp('signer', c.signer))}${field('Their title', inp('signerTitle', c.signerTitle, 'placeholder="Contest director"'))}</div>
+    <div class="grid2">${field('A line at the bottom', inp('note', c.note, 'placeholder="Optional"'))}${field('Color', inp('color', c.color, 'type="color"'))}</div>
+    <label class="check"><input type="checkbox" name="participation"${c.participation ? ' checked' : ''}> Advisers can print participation certificates for every student, too</label>
+    <div class="row"><button class="btn">Save</button><span class="grow"></span><button type="button" class="btn primary" data-act="certPrint" data-k="win">Print winners' certificates</button><button type="button" class="btn" data-act="certPrint" data-k="all">Print participation certificates</button></div></form></section>`;
+}
+FORM.certSave = async (f, d) => { await Api.call('judgingSave', { c: S.data.host.rec.id, settings: { cert: { title: d.title, signer: d.signer, signerTitle: d.signerTitle, note: d.note, color: d.color, participation: !!d.participation } } }); toast('Certificate settings saved.'); render(); };
+ACT.certPrint = async el => {
+  const H = S.data.host, r = await Api.call('results', { c: H.rec.id, preview: true, all: el.dataset.k === 'all' });
+  const list = el.dataset.k === 'all' ? (r.everyone || []).map(x => ({ name: x.name, school: x.school, cat: x.cat })) : r.cats.flatMap(c => c.winners.map(w => ({ name: w.name, school: w.school, award: w.award, cat: c.name })));
+  printCerts(list, r.cert, r.name, r.host);
+};

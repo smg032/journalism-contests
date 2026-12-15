@@ -113,6 +113,22 @@ tr.split td{background:var(--warn-soft)}tr.out td{color:var(--muted)}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:12px}.gallery img{width:100%;height:200px;object-fit:cover;border-radius:8px}.gallery figure{margin:0}
 .fb{padding:4px 0}.tag{display:inline-block;font-size:.8rem;padding:1px 8px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
 @media (max-width:760px){.jwrap{grid-template-columns:1fr}.jlist{position:static;max-height:30vh}}
+/* library and entry station */
+.libwrap{display:grid;grid-template-columns:240px 1fr;gap:14px;align-items:start}.lfolders{display:flex;flex-direction:column;gap:2px}.lfolders button{background:none;border:0;text-align:left;padding:6px 8px;border-radius:6px;font:inherit;cursor:pointer}.lfolders button.on{background:var(--accent-soft);font-weight:700}.lfolders h4{margin:10px 0 2px;font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.newf{display:flex;flex-direction:column;gap:6px;margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.drop{border:2px dashed #b9c3cf;border-radius:var(--r);padding:18px;text-align:center;background:#fbfcfd;margin:10px 0;color:var(--muted)}.drop.over{border-color:var(--accent);background:var(--accent-soft)}.drop p{margin:0}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-top:10px}.litem{border:1px solid var(--line);border-radius:var(--r);padding:8px;background:#fff;display:flex;flex-direction:column;gap:6px;position:relative}
+.lthumb{display:flex;flex-direction:column;gap:3px;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;text-decoration:none}.th{display:flex;align-items:center;justify-content:center;height:110px;background:var(--soft);border-radius:6px;overflow:hidden}.th img{width:100%;height:100%;object-fit:cover}
+.tl{font-size:.9rem;word-break:break-word}.ficon{font:700 .9rem system-ui;color:#fff;background:#8a95a1;border-radius:6px;padding:10px 14px}.ficon.pdf{background:#c4271c}.ficon.link{background:var(--accent)}
+.pickable{cursor:pointer}.pickable input{position:absolute;top:10px;left:10px;width:20px;height:20px}.wide{width:min(1000px,92vw);max-height:84vh;overflow:auto}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:10px 0}.pg{border:2px solid var(--line);border-radius:8px;background:#fff;padding:4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit}.pg canvas{max-width:100%;background:var(--soft);min-height:120px}.pg.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.station{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin:12px 0;background:#fcfdff}.scards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:10px 0}
+.scard{border:1px solid var(--line);border-radius:var(--r);padding:8px;background:#fff;display:flex;flex-direction:column;gap:6px;position:relative}.scard.done{opacity:.7;border-color:var(--good)}.scard .x,.slot .x{position:absolute;top:4px;right:6px;background:#fff;border:1px solid var(--line);border-radius:50%;width:24px;height:24px;cursor:pointer}
+.port{border:1px solid var(--line);border-radius:var(--r);padding:10px;margin:8px 0;background:#fff}.slots{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.slot{position:relative;width:96px}.slot .th{height:72px}.slot.empty{height:72px;border:2px dashed var(--line);border-radius:6px}.slot .tl{display:none}
+.testbar{margin-bottom:10px}.testmeet{border-top:1px solid var(--line);margin-top:18px;padding-top:10px}
+@media (max-width:760px){.libwrap{grid-template-columns:1fr}}
+.mbox{max-height:calc(100vh - 32px);overflow:auto}.mbox.big{max-width:min(1040px,96vw)}.mbox.big .wide{width:auto;max-height:none;overflow:visible}
+.mbox.big .row.end{position:sticky;bottom:-20px;background:#fff;padding:10px 0 4px;margin-bottom:-4px;border-top:1px solid var(--line)}
 
 </style>
 </head>
@@ -967,9 +983,9 @@ function exifDate(buf) {
 /* ----- small UI pieces ----- */
 function toast(msg, kind, ms) {
   const box = $('#toasts'); if (!box) return; const t = document.createElement('div');
-  t.className = 'toast ' + (kind || ''); t.textContent = msg; box.appendChild(t); setTimeout(() => t.remove(), ms || 4200);
+  t.className = 'toast ' + (kind || ''); t.textContent = msg; box.querySelectorAll('.toast.wait').forEach(x => x.remove()); box.appendChild(t); setTimeout(() => t.remove(), ms || 4200);
 }
-function modal(html) { const m = $('#modal'); m.innerHTML = `<div class="mbox" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; const f = m.querySelector('input,textarea,select,button'); if (f) f.focus(); }
+function modal(html) { const m = $('#modal'); m.innerHTML = `<div class="mbox${/^<div class="wide"/.test(html) ? ' big' : ''}" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; const f = m.querySelector('input,textarea,select,button'); if (f) f.focus(); }
 function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 function ask(text, yes) { return new Promise(ok => { modal(`<p>${esc(text)}</p><div class="row end"><button class="btn" data-act="askNo">Cancel</button><button class="btn primary" data-act="askYes">${esc(yes || 'OK')}</button></div>`); S._ask = ok; }); }
 const field = (label, inner, hint) => `<label class="fld"><span>${esc(label)}</span>${inner}${hint ? `<small>${hint}</small>` : ''}</label>`;
@@ -987,7 +1003,7 @@ function go(path) { if (location.hash !== '#/' + path) location.hash = '#/' + pa
 function mast(sub) {
   const me = S.me;
   return `<header class="mast"><div class="mi"><a class="brand" href="#/">${esc(S.site)}</a>${sub ? `<span class="crumb">${sub}</span>` : ''}
-    <nav>${me ? `<span class="who">${esc(me.email)}</span><button class="link" data-act="signOut">Sign out</button>` : `<a href="#/signin">Sign in</a>`}</nav></div></header>`;
+    <nav>${me ? `<a href="#/library">Library</a> <span class="who">${esc(me.email)}</span><button class="link" data-act="signOut">Sign out</button>` : `<a href="#/signin">Sign in</a>`}</nav></div></header>`;
 }
 const INP = {};
 const page = (sub, body) => mast(sub) + `<main class="wrap">${body}</main>`;
@@ -1009,6 +1025,7 @@ async function render() {
     else if (r[0] === 'signin') html = signinView();
     else if (r[0] === 'newpw') html = S.me ? newPasswordView() : signinView();
     else if (r[0] === 'new') html = S.me ? newContestView() : signinView('new');
+    else if (r[0] === 'library') html = S.me ? await libraryView() : signinView('library');
     else if (r[0] === 'c' && r[2] === 'judge' && r[3]) html = S.me ? await judgeCatView(r[1], r[3]) : signinView('c/' + r[1] + '/judge/' + r[3]);
     else if (r[0] === 'c' && r[2] === 'judge') html = S.me ? await judgeHomeView(r[1]) : signinView('c/' + r[1] + '/judge');
     else if (r[0] === 'c' && r[2] === 'results') html = await resultsView(r[1]);
@@ -1038,7 +1055,7 @@ async function homeView() {
   const mine = me ? `<section class="card"><h2>Your contests</h2>
       ${me.hosting.length ? `<h3>Hosting</h3><ul class="plain">${me.hosting.map(c => `<li><a href="#/host/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul>` : ''}
       ${me.entered.length ? `<h3>Your school is entered in</h3><ul class="plain">${me.entered.map(c => `<li><a href="#/c/${esc(c.slug)}/school">${esc(c.name)}</a></li>`).join('')}</ul>` : ''}
-      <p><a class="btn" href="#/new">Host a new contest</a></p></section>` : '';
+      <p><a class="btn" href="#/new">Host a new contest</a> <a class="btn" href="#/library">Your library</a></p></section>` : '';
   const groups = Object.entries(T.ORGS).filter(([k]) => k !== 'meet').map(([, n]) => n);
   return page('', `<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, write, upload, judge and post results in one place. Students taking a timed contest: <a href="#/go">enter your join code</a>.</p></section>
     ${mine}
@@ -1117,11 +1134,14 @@ function newContestView() {
     <form data-form="newContest" class="newc"><input type="hidden" name="template" value="${esc(pick.key)}">
       <div class="grid2">${field('Contest name', inp('name', S.ui.tplName && S.ui.tplNameFor === pick.key ? S.ui.tplName : suggested, 'required data-inp="tplName"'))}
       ${field('Hosted by', inp('hostName', '', 'placeholder="School or organization"'))}</div>
-      <button class="btn primary">Create ${esc(pick.name)}</button></form></section>`);
+      <button class="btn primary">Create ${esc(pick.name)}</button></form>
+    <div class="testmeet"><h2>Try it first</h2><p class="muted">A test meet is a private copy of ${esc(pick.name)} filled with made-up schools, students, writing, photos, PDFs, video links and judges who have already judged. Your own test school lets you enter work, and you're a judge too. Schools never see test meets.</p>
+      <button class="btn" data-act="seedTest" data-k="${esc(pick.key)}">Create a test meet</button></div></section>`);
 }
 ACT.tplOrg = el => { S.ui.tplOrg = el.dataset.k; const first = TPL().find(t => t.org === el.dataset.k); if (first) S.ui.tpl = first.key; render(); };
 ACT.tplPick = el => { S.ui.tpl = el.dataset.k; render(); };
 INP.tplName = el => { S.ui.tplName = el.value; S.ui.tplNameFor = S.ui.tpl || TPL()[0].key; };
+ACT.seedTest = async el => { el.disabled = true; toast('Building your test meet. This takes a few seconds…', 'wait', 15000); try { const r = await Api.call('seedTestMeet', { template: el.dataset.k }); S.meChecked = false; toast(`Test meet ready: ${r.schools} schools, ${r.entries} entries.`); go('host/' + r.slug); } finally { el.disabled = false; } };
 FORM.newContest = async (f, d) => { const r = await Api.call('createContest', d); S.meChecked = false; S.ui.tplName = ''; toast('Contest created. Set the dates and check the fees first.'); go('host/' + r.slug); };
 
 /* ----- event wiring ----- */
@@ -1160,13 +1180,14 @@ async function resultsView(slug) {
 
 /* ===== host.js ===== */
 /* ---------- Host dashboard: setup, contests, prompts, schools, entries ---------- */
-const HTABS = [['setup', 'Setup'], ['cats', 'Contests'], ['prompts', 'Prompts'], ['schools', 'Schools & invoices'], ['entries', 'Entries'], ['judges', 'Judges'], ['results', 'Results']];
+const HTABS = [['setup', 'Setup'], ['cats', 'Contests'], ['prompts', 'Prompts'], ['schools', 'Schools & invoices'], ['entries', 'Entries'], ['judges', 'Judges'], ['results', 'Results'], ['messages', 'Messages']];
 async function hostView(slug) {
   if (!S.data.host || S.data.hostSlug !== slug || S.ui.reload) { S.data.host = await Api.call('hostLoad', { c: slug }); S.data.hostSlug = slug; S.ui.reload = false; S.ui.draft = null; }
   const H = S.data.host, t = S.ui.htab || 'setup';
-  const body = await { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries, judges: hostJudges, results: hostResults }[t](H);
+  const body = await { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries, judges: hostJudges, results: hostResults, messages: hostMessages }[t](H);
+  const testBar = H.rec.test ? `<div class="status closed testbar">This is a test meet; only you can see it. Try it as a school on <a href="#/c/${esc(H.rec.slug)}/school">your test school's page</a>, or as a judge on <a href="#/c/${esc(H.rec.slug)}/judge">the judging page</a>. <button class="link bad" data-act="delTest">Delete this test meet</button></div>` : '';
   return page(`<a href="#/c/${esc(H.rec.slug)}">${esc(H.config.name)}</a> · Host`, `
-    <nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>${body}`);
+    ${testBar}<nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>${body}`);
 }
 ACT.htab = el => { S.ui.htab = el.dataset.k; S.ui.draft = null; S.ui.jreload = true; render(); };
 const draftCfg = () => (S.ui.draft = S.ui.draft || clone(S.data.host.config));
@@ -1418,6 +1439,7 @@ async function hostResults(H) {
     <div class="row"><select data-chg="rcat" aria-label="Contest">${R.cats.map(c => opt(c.id, (c.final ? '✓ ' : '') + c.name + (c.round > 1 ? ' (finals)' : ''), R.cat.id)).join('')}</select>
       <span class="muted">${R.cats.filter(c => c.final).length} of ${R.cats.length} approved${R.held ? ` · ${R.held} held for payment` : ''}</span></div>
     ${body}</section>
+    ${certPanel(R)}
     <section class="card"><h2>Release</h2><label class="check"><input type="checkbox" data-chg="rRelease"${R.released ? ' checked' : ''}> Results are public${R.feedback === 'with-results' ? ', and schools can read the judges\' comments' : ''}</label>
       <p>Results page: <a href="#/c/${esc(H.rec.slug)}/results">${esc(pub)}</a>. Only approved contests show, with a gallery of winning photos and designs.</p>
       <button class="btn" data-act="rCsv">Download approved results (CSV)</button>
@@ -1431,10 +1453,84 @@ ACT.rUndo = async () => { await Api.call('finalize', { c: S.data.host.rec.id, ca
 CHG.rRelease = async el => { await Api.call('judgingSave', { c: S.data.host.rec.id, settings: { released: el.checked } }); toast(el.checked ? 'Results released.' : 'Results hidden again.'); };
 ACT.rCsv = async () => { const r = await Api.call('results', { c: S.data.host.rec.id, preview: true }); if (!r.released) { toast('Release the results first, or approve some contests.'); return; } const out = [['Contest', 'Award', 'Number', 'Student', 'School']]; for (const c of r.cats) for (const w of c.winners) out.push([c.name, w.award, w.num, w.name, w.school]); csv('results.csv', out); };
 
+ACT.delTest = async () => { if (!(await ask('Delete this test meet? This can\'t be undone.', 'Delete'))) return; await Api.call('deleteTest', { c: S.data.host.rec.id }); S.meChecked = false; toast('Test meet deleted.'); go(''); };
+
+/* ----- messages: email schools and judges ----- */
+const MAILTPL = {
+  invite: ['Invite judges', 'Will you judge {contest}?', 'Hi,\n\nWould you judge {contest}? Judging is online and blind, and it\'s due {deadline}. Sign up here, and tell us which schools you\'re tied to so you never judge them:\n{judgeLink}\n\nThank you!\n{host}'],
+  remind: ['Judging reminder', 'Reminder: judging for {contest} is due {deadline}', 'Hi {name},\n\nThank you for judging {contest}. Your entries are waiting here, and they\'re due {deadline}:\n{judgeLink}\n\n{host}'],
+  agreement: ['Judge agreement', 'Please sign the judge agreement for {contest}', 'Hi {name},\n\nPlease download the judge agreement, sign it and upload it here:\n{judgeLink}\n\n{host}'],
+  register: ['Registration is open', 'Registration is open: {contest}', 'Hi {name},\n\nRegistration for {contest} is open. The invitation, dates and contests are here:\n{contestLink}\n\nRegister your school and students here:\n{schoolLink}\n\n{host}'],
+  pay: ['Payment reminder', 'Payment reminder: {contest}', 'Hi {name},\n\nOur records don\'t show payment yet for {school}. Your invoice is here, and you can upload a PO or proof of payment on the same page:\n{schoolLink}\n\n{host}'],
+  results: ['Results are posted', 'Results are posted: {contest}', 'Hi {name},\n\nResults for {contest} are posted. Your students\' awards and the judges\' comments are on your school page:\n{schoolLink}\n\nAll winners: {resultsLink}\n\n{host}'],
+  blank: ['Blank message', '', '']
+};
+const TPLFOR = { custom: 'invite', judges: 'remind', judgesLeft: 'remind', unsigned: 'agreement', pendingJudges: 'remind', advisers: 'register', unpaid: 'pay' };
+async function hostMessages(H) {
+  const M = S.data.hm = await Api.call('mailLoad', { c: H.rec.id }), g = S.ui.mgroup || 'custom', t = S.ui.mtpl || TPLFOR[g] || 'blank', tp = MAILTPL[t];
+  const subj = S.ui.msubj != null ? S.ui.msubj : tp[1], body = S.ui.mbody != null ? S.ui.mbody : tp[2];
+  return `<section class="card"><h2>Messages</h2>
+    ${M.configured ? `<p class="ok">Email is connected. Messages go out from ${esc(M.from)}, one to each person.</p>` : `<div class="status closed">Email isn't connected yet, so <b>Send</b> opens your own email with everyone in BCC. To send straight from the site, add <code>RESEND_API_KEY</code> and <code>EMAIL_FROM</code> in Vercel.</div>`}
+    <form data-form="mSend"><div class="grid2">${field('To', `<select name="group" data-chg="mGroup">${opt('custom', 'Addresses I type in', g)}${Object.entries(M.groups).map(([k, v]) => opt(k, `${v.label} (${v.count})`, g)).join('')}</select>`)}
+      ${field('Start from', `<select data-chg="mTpl">${Object.entries(MAILTPL).map(([k, v]) => opt(k, v[0], t)).join('')}</select>`)}</div>
+      ${g === 'custom' ? field('Email addresses', `<textarea name="to" rows="2" placeholder="Separate with commas or new lines">${esc(S.ui.mto || '')}</textarea>`) : `<p class="muted small">${esc((M.groups[g] || { emails: [] }).emails.slice(0, 12).join(', '))}${(M.groups[g] || { emails: [] }).emails.length > 12 ? '…' : ''}</p>`}
+      ${field('Subject', inp('subject', subj, 'required data-inp="mSubj"'))}
+      ${field('Message', `<textarea name="body" rows="9" required data-inp="mBody">${esc(body)}</textarea>`, 'These fill in for each person: {name} {school} {contest} {deadline} {judgeLink} {schoolLink} {contestLink} {resultsLink} {host}')}
+      <button class="btn primary">Send</button></form>
+    <label class="check"><input type="checkbox" data-chg="mAuto"${M.autoMail ? ' checked' : ''}${M.configured ? '' : ' disabled'}> Send automatic emails: when a judge is approved, and when results are released</label></section>
+    ${M.log.length ? `<section class="card"><h2>Sent</h2><table class="grid small"><tbody>${M.log.map(x => `<tr><td>${esc(new Date(x.at).toLocaleString())}</td><td>${esc(x.group)}</td><td>${esc(x.subject)}</td><td>${x.count} sent${x.failed ? `, <span class="bad">${x.failed} failed</span>` : ''}</td></tr>`).join('')}</tbody></table></section>` : ''}`;
+}
+CHG.mGroup = el => { S.ui.mgroup = el.value; S.ui.mtpl = TPLFOR[el.value]; S.ui.msubj = S.ui.mbody = null; render(); };
+CHG.mTpl = el => { S.ui.mtpl = el.value; S.ui.msubj = S.ui.mbody = null; render(); };
+INP.mSubj = el => { S.ui.msubj = el.value; };
+INP.mBody = el => { S.ui.mbody = el.value; };
+CHG.mAuto = el => Api.call('judgingSave', { c: S.data.host.rec.id, settings: { autoMail: el.checked } }).then(() => toast('Saved.'));
+FORM.mSend = async (f, d) => {
+  if (d.group === 'custom') S.ui.mto = d.to;
+  const r = await Api.call('mailSend', { c: S.data.host.rec.id, group: d.group, to: d.to, subject: d.subject, body: d.body });
+  if (r.configured) { toast(`Sent ${plural(r.sent, 'email')}.${r.failed ? ' ' + r.failed + ' failed.' : ''}`, r.failed ? 'bad' : ''); S.ui.msubj = S.ui.mbody = null; render(); return; }
+  const to = r.to.join(','), href = `mailto:?bcc=${encodeURIComponent(to)}&subject=${encodeURIComponent(r.subject)}&body=${encodeURIComponent(r.text)}`;
+  modal(`<h2>Send from your email</h2><p>Email isn't connected to the site yet, so this opens your own email with ${plural(r.to.length, 'person', 'people')} in BCC. {name} can't fill in this way, so it says "there".</p>
+    ${href.length < 1900 ? `<p><a class="btn primary" href="${esc(href)}">Open in my email</a></p>` : '<p class="muted">The list is too long for a link. Copy the addresses and the message instead.</p>'}
+    <div class="row"><button class="btn" data-act="mCopy" data-k="to">Copy addresses</button><button class="btn" data-act="mCopy" data-k="body">Copy message</button><span class="grow"></span><button class="btn" data-act="askNo">Close</button></div>`);
+  S._mail = r; S._ask = () => {};
+};
+ACT.mCopy = async el => { const r = S._mail; try { await navigator.clipboard.writeText(el.dataset.k === 'to' ? r.to.join(', ') : r.subject + '\n\n' + r.text); toast('Copied.'); } catch (e) { toast('Copy failed. Select and copy by hand.', 'bad'); } };
+
+/* ----- certificates ----- */
+function certHtml(list, cert, contest, hostName) {
+  const c = Object.assign({ title: 'Certificate of Achievement', signer: '', signerTitle: '', note: '', color: '#1d5fbf' }, cert || {}), when = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  return `<title>Certificates</title><style>@page{size:letter landscape;margin:0}body{margin:0;font-family:Georgia,'Times New Roman',serif;color:#1d232a}
+    .cert{width:11in;height:8.5in;box-sizing:border-box;padding:.55in;page-break-after:always;display:flex}.frame{flex:1;border:10px double ${c.color};padding:.45in .6in;display:flex;flex-direction:column;align-items:center;text-align:center}
+    .t{font-size:40px;letter-spacing:.04em;color:${c.color};margin:6px 0 2px}.c{font:600 15px system-ui;letter-spacing:.12em;text-transform:uppercase;color:#555}.p{margin-top:22px;font-size:17px}
+    .n{font-size:46px;margin:6px 0;border-bottom:1px solid #999;padding:0 30px 4px}.s{font-size:19px;color:#444}.a{font-size:30px;margin-top:22px;color:${c.color}}.k{font-size:20px;margin-top:4px}
+    .note{margin-top:14px;font-size:15px;color:#555}.sig{margin-top:auto;display:flex;justify-content:space-between;width:100%;font:14px system-ui;color:#333}.sig div{border-top:1px solid #555;padding-top:6px;min-width:3in}</style>
+    ${list.map(x => `<div class="cert"><div class="frame"><div class="c">${esc(contest)}</div><div class="t">${esc(x.award ? c.title : 'Certificate of Participation')}</div><div class="p">presented to</div>
+      <div class="n">${esc(x.name)}</div><div class="s">${esc(x.school || '')}</div>${x.award ? `<div class="a">${esc(x.award)}</div>` : ''}<div class="k">${esc(x.cat || '')}</div>${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}
+      <div class="sig"><div>${esc(c.signer || hostName || '')}${c.signerTitle ? '<br>' + esc(c.signerTitle) : ''}</div><div>${esc(when)}</div></div></div></div>`).join('')}`;
+}
+function printCerts(list, cert, contest, hostName) {
+  if (!list.length) { toast('No certificates to print yet.'); return; }
+  const w = window.open('', '_blank'); w.document.write(certHtml(list, cert, contest, hostName)); w.document.close(); setTimeout(() => w.print(), 400);
+}
+function certPanel(R) {
+  const c = Object.assign({ title: 'Certificate of Achievement', signer: '', signerTitle: '', note: '', color: '#1d5fbf', participation: false }, R.cert || {});
+  return `<section class="card"><h2>Certificates</h2><form data-form="certSave"><div class="grid3">${field('Title', inp('title', c.title))}${field('Signed by', inp('signer', c.signer))}${field('Their title', inp('signerTitle', c.signerTitle, 'placeholder="Contest director"'))}</div>
+    <div class="grid2">${field('A line at the bottom', inp('note', c.note, 'placeholder="Optional"'))}${field('Color', inp('color', c.color, 'type="color"'))}</div>
+    <label class="check"><input type="checkbox" name="participation"${c.participation ? ' checked' : ''}> Advisers can print participation certificates for every student, too</label>
+    <div class="row"><button class="btn">Save</button><span class="grow"></span><button type="button" class="btn primary" data-act="certPrint" data-k="win">Print winners' certificates</button><button type="button" class="btn" data-act="certPrint" data-k="all">Print participation certificates</button></div></form></section>`;
+}
+FORM.certSave = async (f, d) => { await Api.call('judgingSave', { c: S.data.host.rec.id, settings: { cert: { title: d.title, signer: d.signer, signerTitle: d.signerTitle, note: d.note, color: d.color, participation: !!d.participation } } }); toast('Certificate settings saved.'); render(); };
+ACT.certPrint = async el => {
+  const H = S.data.host, r = await Api.call('results', { c: H.rec.id, preview: true, all: el.dataset.k === 'all' });
+  const list = el.dataset.k === 'all' ? (r.everyone || []).map(x => ({ name: x.name, school: x.school, cat: x.cat })) : r.cats.flatMap(c => c.winners.map(w => ({ name: w.name, school: w.school, award: w.award, cat: c.name })));
+  printCerts(list, r.cert, r.name, r.host);
+};
+
 /* ===== adviser.js ===== */
 /* ---------- Advisers: register, roster, invoice, payment, run timed contests, upload entries ---------- */
 async function adviserView(slug) {
-  if (!S.data.adv || S.data.advSlug !== slug || S.ui.reload) { S.data.adv = await Api.call('myContest', { c: slug }); S.data.advSlug = slug; S.ui.reload = false; S.ui.roster = null; }
+  if (!S.data.adv || S.data.advSlug !== slug || S.ui.reload) { S.data.adv = await Api.call('myContest', { c: slug }); S.data.advSlug = slug; S.ui.reload = false; S.ui.roster = null; if (S.data.adv.reg && S.data.adv.contest.status === 'window') await libData(true).catch(() => {}); }
   const A = S.data.adv, c = A.contest, reg = A.reg;
   const hostLink = A.host ? ` · <a href="#/host/${esc(c.slug)}">Host view</a>` : '';
   if (!reg) {
@@ -1548,6 +1644,7 @@ function windowPanel(A) {
   const liveHtml = live.filter(cat => mine(cat).length).map(cat => `<li><b>${esc(cat.name)}</b>: ${mine(cat).map(r => esc(r.num + ' ' + r.name)).join(', ')}</li>`).join('');
   return `<div class="row"><button class="btn" data-act="printPrompts">Print all prompts</button>${promptFiles(A)}</div>
     ${timedHtml ? `<h3 class="sec">Timed contests on the site</h3><p class="muted">Check the students taking a contest now and press Start. Give them the join code. Their work saves every few seconds and turns itself in when time runs out. Writing on paper instead? Upload a scan of each entry.</p>${timedHtml}` : ''}
+    ${up.length && c.status === 'window' ? stationHtml(A) : ''}
     ${upHtml ? `<h3 class="sec">Entries sent in</h3><p class="muted">Upload files or add links for each student. Photos are checked against the contest rules as they upload.</p>${upHtml}` : ''}
     ${liveHtml ? `<h3 class="sec">In person</h3><p class="muted">These happen at the event. Nothing to send in; the host enters results.</p><ul class="plain">${liveHtml}</ul>` : ''}`;
 }
@@ -1625,10 +1722,251 @@ setInterval(async () => {
 /* ----- results and the judges' comments, once the host releases them ----- */
 function resultsPanel(A) {
   const rs = A.results || [];
-  return `<p><a href="#/c/${esc(A.contest.slug)}/results">See every winner</a></p><table class="grid"><thead><tr><th>Number</th><th>Student</th><th>Contest</th><th>Award</th></tr></thead><tbody>
+  return `<p><a href="#/c/${esc(A.contest.slug)}/results">See every winner</a> · <button class="link" data-act="myCerts">Print your students' certificates</button></p><table class="grid"><thead><tr><th>Number</th><th>Student</th><th>Contest</th><th>Award</th></tr></thead><tbody>
     ${rs.map(r => `<tr><td>${esc(r.num)}</td><td>${esc(r.name)}</td><td>${esc(r.catName)}</td><td>${r.award ? `<b>${esc(r.award)}</b>` : r.final ? '—' : '<span class="muted">Not final yet</span>'}</td></tr>
       ${r.feedback.length ? `<tr class="sub"><td colspan="4">${r.feedback.map(f => `<div class="fb"><b>${esc(f.who)}${f.round > 1 ? ' (finals)' : ''}:</b> ${esc(f.comment || '')}${f.pins.length ? `<ol class="pins">${f.pins.map(p => `<li>${esc(p.t || '(pin)')}</li>`).join('')}</ol>` : ''}</div>`).join('')}</td></tr>` : ''}`).join('')}</tbody></table>`;
 }
+
+ACT.myCerts = () => {
+  const A = S.data.adv, rs = A.results || [], part = A.cert && A.cert.participation;
+  const list = rs.filter(r => r.award || part).map(r => ({ name: r.name, school: A.reg.school, award: r.award, cat: r.catName }));
+  printCerts(list, A.cert, A.contest.name, A.hostName);
+};
+
+/* ===== library.js ===== */
+/* ---------- The school library, the entry station, portfolios, and pages picked from publications ---------- */
+const LIB = { data: null, bytes: {} };
+async function libData(force) { if (!LIB.data || force) LIB.data = await Api.call('libLoad', {}); return LIB.data; }
+const libKind = it => it.type === 'link' ? 'link' : /^image\//.test(it.mime || it.type || '') ? 'image' : /pdf/.test(it.mime || it.type || '') ? 'pdf' : 'file';
+const FKINDS = { student: 'Students', publication: 'Publications', general: 'Other' };
+function thumbHtml(kind, src, label, sub) {
+  const pic = kind === 'image' && src ? `<img src="${esc(src)}" alt="" loading="lazy">` : `<span class="ficon ${kind}">${kind === 'pdf' ? 'PDF' : kind === 'link' ? 'Link' : 'File'}</span>`;
+  return `<span class="th">${pic}</span><span class="tl">${esc(label || '')}</span>${sub ? `<span class="muted small">${esc(sub)}</span>` : ''}`;
+}
+
+/* ----- drag and drop anywhere a .drop zone is ----- */
+const DROP = {};
+document.addEventListener('dragover', e => { const z = e.target.closest && e.target.closest('.drop'); if (z) { e.preventDefault(); z.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const z = e.target.closest && e.target.closest('.drop'); if (z) z.classList.remove('over'); });
+document.addEventListener('drop', e => { const z = e.target.closest && e.target.closest('.drop'); if (!z || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); z.classList.remove('over'); const fn = DROP[z.dataset.drop]; if (fn) fn([...e.dataTransfer.files], z).catch(err => toast(err.message, 'bad', 7000)); });
+CHG.dropPick = el => { const z = el.closest('.drop'), fn = DROP[z.dataset.drop]; if (fn && el.files.length) fn([...el.files], z).catch(err => toast(err.message, 'bad', 7000)); el.value = ''; };
+const dropZone = (name, text, accept, extra) => `<div class="drop" data-drop="${name}" ${extra || ''}><p>${text} <label class="link file">choose files<input type="file" multiple accept="${accept || 'image/*,application/pdf,.doc,.docx'}" data-chg="dropPick" hidden></label></p></div>`;
+
+/* ===================== the library page ===================== */
+async function libraryView() {
+  const D = await libData(S.ui.libReload); S.ui.libReload = false;
+  const cur = D.folders.find(f => f.id === S.ui.libFolder) || null, items = D.items.filter(i => cur ? i.folder === cur.id : S.ui.libFolder === 'loose' ? !D.folders.some(f => f.id === i.folder) : true);
+  const side = Object.entries(FKINDS).map(([k, l]) => { const fs = D.folders.filter(f => f.kind === k); return fs.length ? `<h4>${l}</h4>${fs.map(f => `<button class="${cur && cur.id === f.id ? 'on' : ''}" data-act="libOpen" data-k="${f.id}">${esc(f.name)} <span class="muted">${D.items.filter(i => i.folder === f.id).length}</span></button>`).join('')}` : ''; }).join('');
+  const card = it => `<div class="litem" data-id="${it.id}">${it.type === 'link' ? `<a class="lthumb" href="${esc(it.url)}" target="_blank" rel="noopener">${thumbHtml('link', '', it.title || it.url)}</a>` : `<button class="lthumb" data-act="libOpenFile" data-id="${it.id}">${thumbHtml(libKind(it), it.thumb, it.name, it.fromPages || (it.pages ? plural(it.pages, 'page') : '') || (it.taken ? 'taken ' + it.taken : ''))}</button>`}
+    <textarea rows="2" data-chg="libCap" data-id="${it.id}" placeholder="Caption" aria-label="Caption for ${esc(it.name)}">${esc(it.caption || '')}</textarea>
+    <div class="row tight"><select data-chg="libMove" data-id="${it.id}" aria-label="Move ${esc(it.name)}">${opt('', 'No folder', it.folder)}${D.folders.map(f => opt(f.id, f.name, it.folder)).join('')}</select>${libKind(it) === 'pdf' ? `<button class="link" data-act="libPages" data-id="${it.id}">Pages</button>` : ''}<button class="link bad" data-act="libDel" data-id="${it.id}">Delete</button></div></div>`;
+  return page('Your library', `<section class="card"><h1>Your library</h1><p class="muted">Keep students' photos, designs, stories, links and whole publications here all year. When a contest opens, enter them in a few clicks. Entries are copies, so tidying the library never changes an entry.</p></section>
+    <div class="libwrap"><nav class="lfolders card"><button class="${!cur && S.ui.libFolder !== 'loose' ? 'on' : ''}" data-act="libOpen" data-k="">Everything <span class="muted">${D.items.length}</span></button><button class="${S.ui.libFolder === 'loose' ? 'on' : ''}" data-act="libOpen" data-k="loose">Not in a folder</button>${side}
+      <form data-form="libNewFolder" class="newf"><h4>New folder</h4>${inp('name', '', 'placeholder="Student or publication name" required aria-label="Folder name"')}<select name="kind" aria-label="Folder type">${Object.entries(FKINDS).map(([k, l]) => opt(k, l === 'Students' ? 'Student' : l === 'Publications' ? 'Publication' : 'Other', 'student')).join('')}</select><button class="btn small">Add folder</button></form></nav>
+    <section class="card grow"><div class="row"><h2 class="grow">${cur ? esc(cur.name) : S.ui.libFolder === 'loose' ? 'Not in a folder' : 'Everything'}</h2>${cur ? `<button class="link bad" data-act="libDelFolder" data-k="${cur.id}">Delete folder</button>` : ''}</div>
+      ${dropZone('libDrop', `Drag ${cur && cur.kind === 'publication' ? 'a yearbook, newspaper or magazine PDF, or page images' : 'photos, designs, PDFs or stories'} here, or`)}
+      <form class="row tight" data-form="libLink">${inp('url', '', 'type="url" placeholder="https://… a video, podcast, story or site" required aria-label="Link"')}${inp('title', '', 'placeholder="Title" aria-label="Link title"')}<button class="btn">Add link</button></form>
+      <div class="lgrid">${items.map(card).join('') || '<p class="muted">Nothing here yet.</p>'}</div></section></div>`);
+}
+ACT.libOpen = el => { S.ui.libFolder = el.dataset.k; render(); };
+FORM.libNewFolder = async (f, d) => { const x = await Api.call('libFolderSave', { folder: { name: d.name, kind: d.kind } }); S.ui.libFolder = x.id; S.ui.libReload = true; render(); };
+ACT.libDelFolder = async el => { if (!(await ask('Delete this folder? Files in it must be moved or deleted first.', 'Delete'))) return; await Api.call('libFolderDelete', { id: el.dataset.k }); S.ui.libFolder = ''; S.ui.libReload = true; render(); };
+FORM.libLink = async (f, d) => { await Api.call('libItemLink', { folder: S.ui.libFolder && S.ui.libFolder !== 'loose' ? S.ui.libFolder : '', url: d.url, title: d.title }); S.ui.libReload = true; render(); };
+CHG.libCap = el => Api.call('libItemSave', { id: el.dataset.id, patch: { caption: el.value } }).then(() => toast('Caption saved.'));
+CHG.libMove = async el => { await Api.call('libItemSave', { id: el.dataset.id, patch: { folder: el.value } }); S.ui.libReload = true; render(); };
+ACT.libDel = async el => { if (!(await ask('Delete this from your library? Contest entries made from it are kept.', 'Delete'))) return; await Api.call('libItemDelete', { id: el.dataset.id }); S.ui.libReload = true; render(); };
+ACT.libOpenFile = async el => { const r = await Api.call('libUrl', { id: el.dataset.id }); window.open(r.url, '_blank', 'noopener'); };
+ACT.libPages = async el => { const it = LIB.data.items.find(i => i.id === el.dataset.id); await pickPages(it, { view: true }); };
+async function toLibrary(files, folder, extra) {
+  const out = [];
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i], meta = /^image\//.test(f.type) ? await readPhoto(f).catch(() => ({})) : {};
+    toast(`Uploading ${i + 1} of ${files.length}: ${f.name}`, "wait");
+    out.push(await uploadFile(f, { kind: 'lib', target: folder || '', meta: Object.assign(meta, extra ? extra(f, i) : {}) }));
+  }
+  return out;
+}
+DROP.libDrop = async files => { await toLibrary(files, S.ui.libFolder && S.ui.libFolder !== 'loose' ? S.ui.libFolder : ''); S.ui.libReload = true; toast('Added to your library.'); render(); };
+
+/* ===================== picking from the library ===================== */
+function pickFromLibrary(opts) {
+  const o = opts || {}, D = LIB.data, ok = it => !o.kinds || o.kinds.includes(libKind(it));
+  let folder = o.folder || '';
+  const body = () => { const list = D.items.filter(i => ok(i) && (!folder || i.folder === folder));
+    return `<h2>${esc(o.title || 'Choose from your library')}</h2><div class="row"><select id="lpf" aria-label="Folder">${opt('', 'Everything', folder)}${D.folders.map(f => opt(f.id, f.name, folder)).join('')}</select><span class="muted">${plural(list.length, 'item')}</span></div>
+      <div class="lgrid pick">${list.map(it => `<label class="litem pickable"><input type="${o.multi === false ? 'radio' : 'checkbox'}" name="lp" value="${it.id}"><span class="lthumb">${thumbHtml(libKind(it), it.thumb, it.type === 'link' ? it.title || it.url : it.name, it.fromPages || (it.pages ? plural(it.pages, 'page') : ''))}</span></label>`).join('') || '<p class="muted">Nothing that fits here.</p>'}</div>
+      <div class="row end"><button class="btn" data-act="askNo">Cancel</button><button class="btn primary" data-act="lpDone">Use selected</button></div>`; };
+  return new Promise(res => {
+    modal(`<div class="wide">${body()}</div>`); S._ask = v => res(v ? v : []);
+    const m = $('#modal'); m.onchange = e => { if (e.target.id === 'lpf') { folder = e.target.value; m.querySelector('.wide').innerHTML = body(); } };
+    ACT.lpDone = () => { const ids = $$('input[name=lp]:checked', m).map(x => x.value); m.onchange = null; closeModal(); res(ids); };
+  });
+}
+
+/* ===================== pages from a publication PDF ===================== */
+let pdfjs = null, pdflib = null;
+async function loadPdfJs() { if (!pdfjs) { pdfjs = await import('/vendor/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs'; } return pdfjs; }
+function loadPdfLib() { return pdflib ? Promise.resolve(pdflib) : new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '/vendor/pdf-lib.min.js'; s.onload = () => ok(pdflib = window.PDFLib); s.onerror = () => bad(new Error('The PDF tools did not load. Reload and try again.')); document.head.appendChild(s); }); }
+async function libBytes(it) {
+  if (LIB.bytes[it.id]) return LIB.bytes[it.id];
+  const r = await Api.call('libUrl', { id: it.id }), res = await fetch(r.url); if (!res.ok) throw new Error('That publication could not be opened.');
+  return (LIB.bytes[it.id] = new Uint8Array(await res.arrayBuffer()));
+}
+/* Shows every page as a thumbnail; returns the selections as entries: [{ pages: [4, 5], spread: true }, …] */
+async function pickPages(it, opts) {
+  const o = opts || {}, bytes = await libBytes(it), lib = await loadPdfJs(), doc = await lib.getDocument({ data: bytes.slice() }).promise, n = doc.numPages, sel = new Set();
+  return new Promise(res => {
+    modal(`<div class="wide"><h2>${esc(it.name)} <span class="muted">${plural(n, 'page')}</span></h2>
+      ${o.view ? '' : `<p class="muted">Click the pages you want to enter. Facing pages can become one spread, the way judges like to see them.</p><div class="row wrap"><label class="check"><input type="radio" name="pmode" value="spread" checked> Pairs of facing pages as spreads</label><label class="check"><input type="radio" name="pmode" value="each"> Each page is its own entry</label><label class="check"><input type="radio" name="pmode" value="one"> All the pages I pick as one entry</label></div>`}
+      <div class="pgrid">${Array.from({ length: n }, (_, i) => `<button class="pg" data-p="${i + 1}" aria-label="Page ${i + 1}" aria-pressed="false"><canvas></canvas><span>${i + 1}</span></button>`).join('')}</div>
+      <div class="row end"><span class="muted grow" id="pcount">${o.view ? '' : 'No pages picked'}</span><button class="btn" data-act="askNo">${o.view ? 'Close' : 'Cancel'}</button>${o.view ? '' : '<button class="btn primary" data-act="pgDone">Add these pages</button>'}</div></div>`);
+    S._ask = () => res([]);
+    const m = $('#modal');
+    m.onclick = e => { const b = e.target.closest('.pg'); if (!b || o.view) return; const p = +b.dataset.p; if (sel.has(p)) sel.delete(p); else sel.add(p); b.classList.toggle('on', sel.has(p)); b.setAttribute('aria-pressed', sel.has(p)); $('#pcount').textContent = sel.size ? plural(sel.size, 'page') + ' picked' : 'No pages picked'; };
+    ACT.pgDone = () => {
+      const mode = (m.querySelector('input[name=pmode]:checked') || {}).value || 'spread', ps = [...sel].sort((a, b) => a - b), out = [];
+      if (!ps.length) { toast('Pick at least one page.'); return; }
+      if (mode === 'one') out.push({ pages: ps, spread: false });
+      else if (mode === 'each') ps.forEach(p => out.push({ pages: [p], spread: false }));
+      else for (let i = 0; i < ps.length; i++) { if (ps[i + 1] === ps[i] + 1) { out.push({ pages: [ps[i], ps[i + 1]], spread: true }); i++; } else out.push({ pages: [ps[i]], spread: false }); }
+      m.onclick = null; closeModal(); res(out);
+    };
+    (async () => { for (let i = 1; i <= n; i++) { const c = m.querySelector(`.pg[data-p="${i}"] canvas`); if (!c) return; const pg = await doc.getPage(i), v = pg.getViewport({ scale: 1 }), sc = 130 / v.width, vp = pg.getViewport({ scale: sc }); c.width = vp.width; c.height = vp.height; await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; } })().catch(() => {});
+  });
+}
+const pageLabel = ps => ps.length === 1 ? 'p. ' + ps[0] : ps.every((p, i) => !i || p === ps[i - 1] + 1) ? `pp. ${ps[0]}–${ps[ps.length - 1]}` : 'pp. ' + ps.join(', ');
+/* Cuts the chosen pages into a new PDF; two facing pages become one wide spread page. */
+async function extractPages(bytes, pages, spread) {
+  const P = await loadPdfLib(), src = await P.PDFDocument.load(bytes), out = await P.PDFDocument.create();
+  if (spread && pages.length === 2) {
+    const [a, b] = await out.embedPages([src.getPage(pages[0] - 1), src.getPage(pages[1] - 1)]), pg = out.addPage([a.width + b.width, Math.max(a.height, b.height)]);
+    pg.drawPage(a, { x: 0, y: 0 }); pg.drawPage(b, { x: a.width, y: 0 });
+  } else for (const p of await out.copyPages(src, pages.map(x => x - 1))) out.addPage(p);
+  return new Uint8Array(await out.save());
+}
+
+/* ===================== the entry station on a school's contest page ===================== */
+const ST = () => (S.ui.st = S.ui.st && S.ui.st.c === S.data.adv.contest.id ? S.ui.st : { c: S.data.adv.contest.id, name: '', div: '', cards: [], ports: [] });
+let stKey = 0;
+function catsFor(A, kind) {
+  const c = A.contest, st = ST(), mine = new Set(A.reg.roster.filter(r => r.name.toLowerCase() === st.name.trim().toLowerCase()).map(r => r.cat)), open = L.regOpen(c, Api.now());
+  return c.cats.filter(x => x.kind === 'upload' && !(x.pieces > 1) && L.catOpen(c, x, Api.now()) && (open || mine.has(x.id)) && (kind === 'link' ? x.accept !== 'file' : x.accept !== 'link' && (kind === 'image' || x.area !== 'photo')));
+}
+function stationHtml(A) {
+  const c = A.contest, st = ST(), names = [...new Set(A.reg.roster.map(r => r.name).concat((LIB.data ? LIB.data.folders.filter(f => f.kind === 'student').map(f => f.name) : [])))].sort();
+  const portCats = c.cats.filter(x => x.kind === 'upload' && x.pieces > 1 && L.catOpen(c, x, Api.now()));
+  const card = cd => { const opts = catsFor(A, cd.type), cat = c.cats.find(x => x.id === cd.cat), inPort = st.ports.some(p => p.pieces.includes(cd.key));
+    const checks = cat && cd.type === 'image' && cd.meta ? L.photoChecks(c, cat, Object.assign({}, cd.meta, { caption: cd.caption })) : [];
+    return `<div class="scard${cd.status === 'ok' ? ' done' : ''}" data-k="${cd.key}"><div class="lthumb">${thumbHtml(cd.type, cd.thumb, cd.label, cd.sub)}</div>
+      <select data-chg="stCat" data-k="${cd.key}" aria-label="Contest for ${esc(cd.label)}">${opt('', inPort ? 'Only in the portfolio' : 'Pick a contest…', cd.cat)}${opts.map(x => opt(x.id, x.name, cd.cat)).join('')}</select>
+      ${cd.type !== 'link' && (!cat || cat.caption !== 'none' || cd.type === 'image') ? `<textarea rows="2" data-inp="stCap" data-k="${cd.key}" placeholder="Caption" aria-label="Caption for ${esc(cd.label)}">${esc(cd.caption || '')}</textarea>` : ''}
+      ${checks.map(x => `<div class="flag">${esc(x)}</div>`).join('')}${cd.error ? `<div class="flag">${esc(cd.error)}</div>` : ''}${cd.status === 'ok' ? `<div class="ok">Entered as ${esc(cd.num)}</div>` : ''}
+      <button class="x" data-act="stDel" data-k="${cd.key}" aria-label="Remove ${esc(cd.label)}">×</button></div>`; };
+  const port = (p, i) => { const cat = c.cats.find(x => x.id === p.cat) || {}, n = cat.pieces || 0;
+    return `<div class="port"><div class="row"><b class="grow">${esc(cat.name || 'Portfolio')}</b><span class="${p.pieces.length === n ? 'ok' : 'muted'}">${p.pieces.length} of ${n} pieces</span><button class="link bad" data-act="stPortDel" data-i="${i}">Remove</button></div>
+      <div class="slots">${p.pieces.map((k, j) => { const cd = st.cards.find(x => x.key === k); return `<span class="slot">${cd ? thumbHtml(cd.type, cd.thumb, '', '') : ''}<button class="x" data-act="stPieceDel" data-i="${i}" data-j="${j}" aria-label="Take piece ${j + 1} out">×</button></span>`; }).join('')}${Array.from({ length: Math.max(0, n - p.pieces.length) }, () => '<span class="slot empty"></span>').join('')}</div>
+      <div class="row tight"><button class="btn small" data-act="stPortCards" data-i="${i}">Add photos from above</button><button class="btn small" data-act="stPortLib" data-i="${i}">Add from library</button></div>${dropZone('stPortDrop', 'Or drag new photos here,', 'image/*,application/pdf', `data-i="${i}"`)}</div>`; };
+  const ready = st.cards.filter(cd => cd.status !== 'ok' && cd.cat).length + st.ports.filter(p => p.pieces.length).length;
+  return `<div class="station"><h3 class="sec">Add a student's entries</h3>
+    <p class="muted">Pick the student, then drop in everything they're entering. Each piece gets its own contest. Everything is saved to their folder in <a href="#/library">your library</a> too.</p>
+    <div class="row wrap"><label class="mini">Student<input list="stNames" data-inp="stName" value="${esc(st.name)}" placeholder="Type or pick a name" aria-label="Student"><datalist id="stNames">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+      ${c.divisions && c.divisions.length ? `<label class="mini">Division<select data-chg="stDiv">${c.divisions.map(d => opt(d, d, st.div || c.divisions[0])).join('')}</select></label>` : ''}</div>
+    ${dropZone('stDrop', 'Drag photos, designs or PDFs here, or')}
+    <div class="row wrap tight"><button class="btn small" data-act="stLib">Choose from your library</button><button class="btn small" data-act="stPub">Pick pages from a publication</button>
+      ${inp('stUrl', '', 'type="url" placeholder="https://… link to a video, podcast or story" aria-label="Link" id="stUrl"')}${inp('stTitle', '', 'placeholder="Title" aria-label="Link title" id="stTitle"')}<button class="btn small" data-act="stLink">Add link</button></div>
+    <div class="scards">${st.cards.map(card).join('')}</div>
+    ${portCats.length ? `<div class="row tight"><select id="stPortCat" aria-label="Portfolio contest">${portCats.map(x => opt(x.id, `${x.name} (${x.pieces} pieces)`, '')).join('')}</select><button class="btn small" data-act="stPortAdd">Add a portfolio</button></div>${st.ports.map(port).join('')}` : ''}
+    <div class="row"><button class="btn primary" data-act="stEnter"${ready ? '' : ' disabled'}>Enter ${plural(ready, 'item')}</button>${st.cards.some(cd => cd.status === 'ok') ? '<button class="link" data-act="stClear">Clear entered items</button>' : ''}</div></div>`;
+}
+const stCard = cd => Object.assign({ key: 's' + (++stKey), cat: S.ui.stLastCat || '', caption: '', status: '' }, cd);
+async function addFileCards(files) {
+  const st = ST(), out = [];
+  for (const f of files) {
+    const type = /^image\//.test(f.type) ? 'image' : /pdf/.test(f.type) ? 'pdf' : 'file', meta = type === 'image' ? await readPhoto(f).catch(() => ({})) : {};
+    const cd = stCard({ src: 'file', file: f, type, label: f.name, thumb: type === 'image' ? URL.createObjectURL(f) : '', meta, sub: meta.taken ? 'taken ' + meta.taken : '' });
+    const opts = catsFor(S.data.adv, type); if (!opts.some(x => x.id === cd.cat)) cd.cat = opts.length === 1 ? opts[0].id : '';
+    st.cards.push(cd); out.push(cd);
+  }
+  return out;
+}
+DROP.stDrop = async files => { await addFileCards(files); render(); };
+INP.stName = el => { ST().name = el.value; };
+CHG.stDiv = el => { ST().div = el.value; };
+CHG.stCat = el => { const cd = ST().cards.find(x => x.key === el.dataset.k); cd.cat = el.value; if (el.value) S.ui.stLastCat = el.value; cd.error = ''; render(); };
+INP.stCap = el => { ST().cards.find(x => x.key === el.dataset.k).caption = el.value; };
+ACT.stDel = el => { const st = ST(); st.cards = st.cards.filter(x => x.key !== el.dataset.k); for (const p of st.ports) p.pieces = p.pieces.filter(k => k !== el.dataset.k); render(); };
+ACT.stClear = () => { const st = ST(); st.cards = st.cards.filter(x => x.status !== 'ok'); render(); };
+ACT.stLink = () => { const u = $('#stUrl').value.trim(), t = $('#stTitle').value.trim(); if (!/^https?:\/\/\S+\.\S+/.test(u)) { toast('Paste the full link, starting with https://'); return; } const cd = stCard({ src: 'link', url: u, title: t, type: 'link', label: t || u }); const opts = catsFor(S.data.adv, 'link'); if (!opts.some(x => x.id === cd.cat)) cd.cat = opts.length === 1 ? opts[0].id : ''; ST().cards.push(cd); render(); };
+const libCard = it => stCard({ src: 'lib', lib: it.id, type: libKind(it), label: it.type === 'link' ? it.title || it.url : it.name, thumb: it.thumb || '', caption: it.caption || '', meta: { w: it.w, h: it.h, taken: it.taken, gray: it.gray }, sub: it.fromPages || (it.taken ? 'taken ' + it.taken : '') });
+ACT.stLib = async () => {
+  await libData(true); const st = ST(), f = LIB.data.folders.find(x => x.kind === 'student' && x.name.toLowerCase() === st.name.trim().toLowerCase());
+  const kinds = ['image', 'pdf', 'file', 'link'].filter(k => catsFor(S.data.adv, k).length);
+  if (!kinds.length) { toast('No contest is taking entries right now.'); return; }
+  const ids = await pickFromLibrary({ folder: f ? f.id : '', kinds, title: 'Choose ' + (st.name || 'the student') + '\'s work' });
+  for (const id of ids) { const it = LIB.data.items.find(i => i.id === id), cd = libCard(it), opts = catsFor(S.data.adv, cd.type); if (!opts.some(x => x.id === cd.cat)) cd.cat = opts.length === 1 ? opts[0].id : ''; st.cards.push(cd); }
+  render();
+};
+ACT.stPub = async () => {
+  await libData(true); const pubs = LIB.data.items.filter(i => libKind(i) === 'pdf');
+  if (!pubs.length) { toast('Add a publication PDF to your library first (Your library → a Publications folder).', 'bad', 7000); return; }
+  const [id] = await pickFromLibrary({ kinds: ['pdf'], multi: false, title: 'Which publication?', folder: (LIB.data.folders.find(f => f.kind === 'publication') || {}).id || '' }); if (!id) return;
+  const it = LIB.data.items.find(i => i.id === id), picks = await pickPages(it);
+  for (const pk of picks) { const cd = stCard({ src: 'pages', pub: it.id, pages: pk.pages, spread: pk.spread, type: 'pdf', label: it.name.replace(/\.pdf$/i, ''), sub: pageLabel(pk.pages) + (pk.spread ? ', as a spread' : '') }); const opts = catsFor(S.data.adv, 'pdf'); if (!opts.some(x => x.id === cd.cat)) cd.cat = opts.length === 1 ? opts[0].id : ''; ST().cards.push(cd); }
+  render();
+};
+ACT.stPortAdd = () => { ST().ports.push({ cat: $('#stPortCat').value, pieces: [] }); render(); };
+ACT.stPortDel = el => { ST().ports.splice(+el.dataset.i, 1); render(); };
+ACT.stPieceDel = el => { ST().ports[+el.dataset.i].pieces.splice(+el.dataset.j, 1); render(); };
+const portRoom = p => { const cat = S.data.adv.contest.cats.find(x => x.id === p.cat) || {}; return (cat.pieces || 0) - p.pieces.length; };
+ACT.stPortCards = async el => {
+  const st = ST(), p = st.ports[+el.dataset.i], pool = st.cards.filter(cd => cd.type === 'image' && !p.pieces.includes(cd.key) && cd.status !== 'ok');
+  if (!pool.length) { toast('Drop some photos above first, or add from the library.'); return; }
+  const picked = await new Promise(res => { modal(`<div class="wide"><h2>Photos for the portfolio</h2><div class="lgrid pick">${pool.map(cd => `<label class="litem pickable"><input type="checkbox" name="pc" value="${cd.key}"><span class="lthumb">${thumbHtml('image', cd.thumb, cd.label, '')}</span></label>`).join('')}</div><div class="row end"><button class="btn" data-act="askNo">Cancel</button><button class="btn primary" data-act="pcDone">Add to portfolio</button></div></div>`); S._ask = () => res([]); ACT.pcDone = () => { const v = $$('input[name=pc]:checked', $('#modal')).map(x => x.value); closeModal(); res(v); }; });
+  p.pieces.push(...picked.slice(0, Math.max(0, portRoom(p)))); render();
+};
+ACT.stPortLib = async el => {
+  await libData(true); const st = ST(), p = st.ports[+el.dataset.i], f = LIB.data.folders.find(x => x.kind === 'student' && x.name.toLowerCase() === st.name.trim().toLowerCase());
+  const ids = await pickFromLibrary({ folder: f ? f.id : '', kinds: ['image', 'pdf'], title: 'Pieces for the portfolio' });
+  for (const id of ids.slice(0, Math.max(0, portRoom(p)))) { const cd = libCard(LIB.data.items.find(i => i.id === id)); cd.cat = ''; st.cards.push(cd); p.pieces.push(cd.key); }
+  render();
+};
+DROP.stPortDrop = async (files, z) => { const p = ST().ports[+z.dataset.i], cds = await addFileCards(files.slice(0, Math.max(0, portRoom(p)))); for (const cd of cds) { cd.cat = ''; p.pieces.push(cd.key); } render(); };
+/* Enter: files go to the student's library folder first, then the server copies them into the contest. */
+ACT.stEnter = async el => {
+  const A = S.data.adv, st = ST(), name = st.name.trim(); if (!name) { toast('Type or pick the student first.'); return; }
+  const used = new Set(st.ports.flatMap(p => p.pieces)), todo = st.cards.filter(cd => cd.status !== 'ok' && (cd.cat || used.has(cd.key)));
+  const bad = st.cards.filter(cd => cd.status !== 'ok' && !cd.cat && !used.has(cd.key)); if (bad.length) { toast(`Pick a contest for ${plural(bad.length, 'item')}, or remove ${bad.length === 1 ? 'it' : 'them'}.`, 'bad'); return; }
+  el.disabled = true;
+  try {
+    await libData(true);
+    let folder = LIB.data.folders.find(f => f.kind === 'student' && f.name.toLowerCase() === name.toLowerCase());
+    if (!folder) folder = await Api.call('libFolderSave', { folder: { name, kind: 'student', div: st.div } });
+    let k = 0;
+    for (const cd of todo) {
+      if (cd.lib) continue; k++; toast(`Saving ${k}: ${cd.label}`);
+      try {
+        if (cd.src === 'file') cd.lib = (await uploadFile(cd.file, { kind: 'lib', target: folder.id, meta: Object.assign({}, cd.meta || {}, { caption: cd.caption }) })).id;
+        else if (cd.src === 'link') cd.lib = (await Api.call('libItemLink', { folder: folder.id, url: cd.url, title: cd.title })).id;
+        else if (cd.src === 'pages') {
+          const it = LIB.data.items.find(i => i.id === cd.pub), out = await extractPages(await libBytes(it), cd.pages, cd.spread);
+          const fname = `${cd.label} ${pageLabel(cd.pages).replace(/[^\w.–-]+/g, ' ').trim()}.pdf`;
+          cd.lib = (await uploadFile(new File([out], fname, { type: 'application/pdf' }), { kind: 'lib', target: folder.id, meta: { from: cd.pub, fromPages: pageLabel(cd.pages) + (cd.spread ? ' spread' : ''), caption: cd.caption } })).id;
+        }
+      } catch (err) { cd.error = err.message; }
+    }
+    const send = async items => (await Api.call('enterItems', { c: A.contest.id, name, div: st.div || (A.contest.divisions || [])[0] || '', items })).results;
+    const singles = todo.filter(cd => cd.cat && cd.lib && !cd.error);
+    if (singles.length) (await send(singles.map(cd => ({ lib: cd.lib, cat: cd.cat, caption: cd.caption })))).forEach((r, i) => { const cd = singles[i]; if (r.ok) { cd.status = 'ok'; cd.num = r.num; cd.error = ''; } else cd.error = r.error; });
+    for (const p of st.ports.slice()) {
+      const pieces = p.pieces.map(key => st.cards.find(x => x.key === key)).filter(cd => cd && cd.lib); if (!pieces.length) continue;
+      const rs = await send(pieces.map(cd => ({ lib: cd.lib, cat: p.cat, caption: cd.caption })));
+      if (rs.every(r => r.ok)) { st.ports.splice(st.ports.indexOf(p), 1); for (const cd of pieces) if (!cd.cat) { cd.status = 'ok'; cd.num = rs[0].num; } } else toast('Portfolio: ' + (rs.find(r => !r.ok) || {}).error, 'bad', 8000);
+    }
+    const n = st.cards.filter(cd => cd.status === 'ok').length, errs = st.cards.filter(cd => cd.error).length;
+    toast(errs ? `${plural(errs, 'item')} need a fix. The rest are entered.` : `Entered for ${name}.`, errs ? 'bad' : '', 7000);
+    S.ui.reload = true; render();
+  } finally { el.disabled = false; }
+};
 
 /* ===== student.js ===== */
 /* ---------- Students: join with a code, then write, headline or copy edit on the site ---------- */

@@ -1,6 +1,6 @@
 /* ---------- Advisers: register, roster, invoice, payment, run timed contests, upload entries ---------- */
 async function adviserView(slug) {
-  if (!S.data.adv || S.data.advSlug !== slug || S.ui.reload) { S.data.adv = await Api.call('myContest', { c: slug }); S.data.advSlug = slug; S.ui.reload = false; S.ui.roster = null; }
+  if (!S.data.adv || S.data.advSlug !== slug || S.ui.reload) { S.data.adv = await Api.call('myContest', { c: slug }); S.data.advSlug = slug; S.ui.reload = false; S.ui.roster = null; if (S.data.adv.reg && S.data.adv.contest.status === 'window') await libData(true).catch(() => {}); }
   const A = S.data.adv, c = A.contest, reg = A.reg;
   const hostLink = A.host ? ` · <a href="#/host/${esc(c.slug)}">Host view</a>` : '';
   if (!reg) {
@@ -114,6 +114,7 @@ function windowPanel(A) {
   const liveHtml = live.filter(cat => mine(cat).length).map(cat => `<li><b>${esc(cat.name)}</b>: ${mine(cat).map(r => esc(r.num + ' ' + r.name)).join(', ')}</li>`).join('');
   return `<div class="row"><button class="btn" data-act="printPrompts">Print all prompts</button>${promptFiles(A)}</div>
     ${timedHtml ? `<h3 class="sec">Timed contests on the site</h3><p class="muted">Check the students taking a contest now and press Start. Give them the join code. Their work saves every few seconds and turns itself in when time runs out. Writing on paper instead? Upload a scan of each entry.</p>${timedHtml}` : ''}
+    ${up.length && c.status === 'window' ? stationHtml(A) : ''}
     ${upHtml ? `<h3 class="sec">Entries sent in</h3><p class="muted">Upload files or add links for each student. Photos are checked against the contest rules as they upload.</p>${upHtml}` : ''}
     ${liveHtml ? `<h3 class="sec">In person</h3><p class="muted">These happen at the event. Nothing to send in; the host enters results.</p><ul class="plain">${liveHtml}</ul>` : ''}`;
 }
@@ -191,7 +192,13 @@ setInterval(async () => {
 /* ----- results and the judges' comments, once the host releases them ----- */
 function resultsPanel(A) {
   const rs = A.results || [];
-  return `<p><a href="#/c/${esc(A.contest.slug)}/results">See every winner</a></p><table class="grid"><thead><tr><th>Number</th><th>Student</th><th>Contest</th><th>Award</th></tr></thead><tbody>
+  return `<p><a href="#/c/${esc(A.contest.slug)}/results">See every winner</a> · <button class="link" data-act="myCerts">Print your students' certificates</button></p><table class="grid"><thead><tr><th>Number</th><th>Student</th><th>Contest</th><th>Award</th></tr></thead><tbody>
     ${rs.map(r => `<tr><td>${esc(r.num)}</td><td>${esc(r.name)}</td><td>${esc(r.catName)}</td><td>${r.award ? `<b>${esc(r.award)}</b>` : r.final ? '—' : '<span class="muted">Not final yet</span>'}</td></tr>
       ${r.feedback.length ? `<tr class="sub"><td colspan="4">${r.feedback.map(f => `<div class="fb"><b>${esc(f.who)}${f.round > 1 ? ' (finals)' : ''}:</b> ${esc(f.comment || '')}${f.pins.length ? `<ol class="pins">${f.pins.map(p => `<li>${esc(p.t || '(pin)')}</li>`).join('')}</ol>` : ''}</div>`).join('')}</td></tr>` : ''}`).join('')}</tbody></table>`;
 }
+
+ACT.myCerts = () => {
+  const A = S.data.adv, rs = A.results || [], part = A.cert && A.cert.participation;
+  const list = rs.filter(r => r.award || part).map(r => ({ name: r.name, school: A.reg.school, award: r.award, cat: r.catName }));
+  printCerts(list, A.cert, A.contest.name, A.hostName);
+};

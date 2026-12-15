@@ -35,6 +35,7 @@ http.createServer(async (req, res) => {
     }
     const em = String(b.refresh_token || '').slice(2); return res.end(JSON.stringify({ access_token: 'test-user:' + em, refresh_token: 'r:' + em, expires_in: 3600, user: { email: em } }));
   }
+  if (u.pathname.startsWith('/vendor/')) { const f = path.join(__dirname, '../project', path.normalize(u.pathname).replace(/^(\.\.[\/\\])+/, '')); if (!fs.existsSync(f)) { res.statusCode = 404; return res.end('missing'); } res.setHeader('Content-Type', /\.m?js$/.test(f) ? 'text/javascript' : 'application/octet-stream'); return res.end(fs.readFileSync(f)); }
   if (u.pathname === '/' || u.pathname === '/index.html' || u.pathname.startsWith('/go')) { res.setHeader('Content-Type', 'text/html'); return res.end(fs.readFileSync(path.join(__dirname, '../project/index.html'))); }
   res.statusCode = 404; res.end('not found');
 }).listen(PORT, () => console.log('listening ' + PORT));

@@ -6,7 +6,7 @@ function go(path) { if (location.hash !== '#/' + path) location.hash = '#/' + pa
 function mast(sub) {
   const me = S.me;
   return `<header class="mast"><div class="mi"><a class="brand" href="#/">${esc(S.site)}</a>${sub ? `<span class="crumb">${sub}</span>` : ''}
-    <nav>${me ? `<span class="who">${esc(me.email)}</span><button class="link" data-act="signOut">Sign out</button>` : `<a href="#/signin">Sign in</a>`}</nav></div></header>`;
+    <nav>${me ? `<a href="#/library">Library</a> <span class="who">${esc(me.email)}</span><button class="link" data-act="signOut">Sign out</button>` : `<a href="#/signin">Sign in</a>`}</nav></div></header>`;
 }
 const INP = {};
 const page = (sub, body) => mast(sub) + `<main class="wrap">${body}</main>`;
@@ -28,6 +28,7 @@ async function render() {
     else if (r[0] === 'signin') html = signinView();
     else if (r[0] === 'newpw') html = S.me ? newPasswordView() : signinView();
     else if (r[0] === 'new') html = S.me ? newContestView() : signinView('new');
+    else if (r[0] === 'library') html = S.me ? await libraryView() : signinView('library');
     else if (r[0] === 'c' && r[2] === 'judge' && r[3]) html = S.me ? await judgeCatView(r[1], r[3]) : signinView('c/' + r[1] + '/judge/' + r[3]);
     else if (r[0] === 'c' && r[2] === 'judge') html = S.me ? await judgeHomeView(r[1]) : signinView('c/' + r[1] + '/judge');
     else if (r[0] === 'c' && r[2] === 'results') html = await resultsView(r[1]);
@@ -57,7 +58,7 @@ async function homeView() {
   const mine = me ? `<section class="card"><h2>Your contests</h2>
       ${me.hosting.length ? `<h3>Hosting</h3><ul class="plain">${me.hosting.map(c => `<li><a href="#/host/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul>` : ''}
       ${me.entered.length ? `<h3>Your school is entered in</h3><ul class="plain">${me.entered.map(c => `<li><a href="#/c/${esc(c.slug)}/school">${esc(c.name)}</a></li>`).join('')}</ul>` : ''}
-      <p><a class="btn" href="#/new">Host a new contest</a></p></section>` : '';
+      <p><a class="btn" href="#/new">Host a new contest</a> <a class="btn" href="#/library">Your library</a></p></section>` : '';
   const groups = Object.entries(T.ORGS).filter(([k]) => k !== 'meet').map(([, n]) => n);
   return page('', `<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, write, upload, judge and post results in one place. Students taking a timed contest: <a href="#/go">enter your join code</a>.</p></section>
     ${mine}
@@ -136,11 +137,14 @@ function newContestView() {
     <form data-form="newContest" class="newc"><input type="hidden" name="template" value="${esc(pick.key)}">
       <div class="grid2">${field('Contest name', inp('name', S.ui.tplName && S.ui.tplNameFor === pick.key ? S.ui.tplName : suggested, 'required data-inp="tplName"'))}
       ${field('Hosted by', inp('hostName', '', 'placeholder="School or organization"'))}</div>
-      <button class="btn primary">Create ${esc(pick.name)}</button></form></section>`);
+      <button class="btn primary">Create ${esc(pick.name)}</button></form>
+    <div class="testmeet"><h2>Try it first</h2><p class="muted">A test meet is a private copy of ${esc(pick.name)} filled with made-up schools, students, writing, photos, PDFs, video links and judges who have already judged. Your own test school lets you enter work, and you're a judge too. Schools never see test meets.</p>
+      <button class="btn" data-act="seedTest" data-k="${esc(pick.key)}">Create a test meet</button></div></section>`);
 }
 ACT.tplOrg = el => { S.ui.tplOrg = el.dataset.k; const first = TPL().find(t => t.org === el.dataset.k); if (first) S.ui.tpl = first.key; render(); };
 ACT.tplPick = el => { S.ui.tpl = el.dataset.k; render(); };
 INP.tplName = el => { S.ui.tplName = el.value; S.ui.tplNameFor = S.ui.tpl || TPL()[0].key; };
+ACT.seedTest = async el => { el.disabled = true; toast('Building your test meet. This takes a few seconds…', 'wait', 15000); try { const r = await Api.call('seedTestMeet', { template: el.dataset.k }); S.meChecked = false; toast(`Test meet ready: ${r.schools} schools, ${r.entries} entries.`); go('host/' + r.slug); } finally { el.disabled = false; } };
 FORM.newContest = async (f, d) => { const r = await Api.call('createContest', d); S.meChecked = false; S.ui.tplName = ''; toast('Contest created. Set the dates and check the fees first.'); go('host/' + r.slug); };
 
 /* ----- event wiring ----- */
