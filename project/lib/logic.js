@@ -1,6 +1,8 @@
 /* ---------- Shared contest logic: the browser and the server run this same file ---------- */
-const KINDS = { writing: 'Timed writing', headline: 'Headline writing', copyedit: 'Copy editing', upload: 'Photo or design upload' };
-const AREAS = { writing: 'Writing', design: 'Design', photo: 'Photography' };
+const KINDS = { writing: 'Timed writing', headline: 'Headline writing', copyedit: 'Copy editing', upload: 'Sent in (files or links)', inperson: 'In person (host enters results)' };
+const AREAS = { writing: 'Writing', design: 'Design', photo: 'Photography', video: 'Video and broadcast', audio: 'Podcast and audio', online: 'Online and social media', publication: 'Whole publication', portfolio: 'Portfolio or application' };
+const ACCEPTS = { file: 'File', link: 'Link', both: 'File or link' };
+const LINK_AREAS = ['video', 'audio', 'online'];
 const CONFERENCES = ['1A', '2A', '3A', '4A', '5A', '6A', 'Private school', 'Middle school'];
 const pad3 = n => String(n).padStart(3, '0');
 const money = n => '$' + (Math.round((+n || 0) * 100) / 100).toFixed(2).replace(/\.00$/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -11,9 +13,19 @@ function catDefaults(c) {
   return Object.assign({
     id: catSlug(c.name), name: 'New contest', kind: k, area: k === 'upload' ? 'photo' : 'writing',
     fee: k === 'upload' ? 5 : 10, minutes: k === 'writing' ? 45 : k === 'headline' ? 30 : k === 'copyedit' ? 15 : 0,
-    prefix: 'X', start: 1, prompt: k !== 'upload', capture: false, orient: 'any', bw: 'yes', caption: 'none', maxMB: 25, rules: ''
-  }, c);
+    prefix: 'X', start: 1, prompt: k !== 'upload', capture: false, orient: 'any', bw: 'yes', caption: 'none', maxMB: 25, rules: '',
+    accept: '', pieces: 1, maxPer: 0, perSchool: 0, team: 1, onsite: false, opens: '', closes: ''  // team 0 = any number of students
+  }, c, { accept: c.accept || (LINK_AREAS.includes(c.area) ? 'link' : ['photo', 'design'].includes(c.area || (k === 'upload' ? 'photo' : '')) ? 'file' : 'both') });
 }
+/* What one entry is, in words: "1 photo", "portfolio of 10 files", "link". */
+function entryWord(cat) {
+  if (cat.kind === 'inperson') return 'in person';
+  if (cat.kind !== 'upload') return (cat.minutes || 0) + ' minutes, timed';
+  const what = cat.accept === 'link' ? 'link' : cat.area === 'photo' ? 'photo' : cat.accept === 'both' ? 'file or link' : 'file';
+  return cat.pieces > 1 ? `set of ${cat.pieces} ${cat.accept === 'link' ? 'links' : cat.area === 'photo' ? 'photos' : 'files'}` : what;
+}
+/* Billing: single items are billed as they come in; sets, timed and in-person contests by the entry. */
+const billsPerItem = cat => cat.kind === 'upload' && !(cat.pieces > 1);
 
 /* The Caney Creek-style virtual meet: five UIL writing events plus design and photo contests. */
 function virtualMeetTemplate(year) {
@@ -52,6 +64,12 @@ const regOpen = (cfg, t) => !cfg.dates.regDeadline || centralDay(t) <= cfg.dates
 const windowOpen = (cfg, t) => { const d = centralDay(t); return !!cfg.dates.windowStart && d >= cfg.dates.windowStart && (!cfg.dates.windowEnd || d <= cfg.dates.windowEnd); };
 const promptsOut = (cfg, t) => !!cfg.dates.windowStart && centralDay(t) >= cfg.dates.windowStart;
 const windowOver = (cfg, t) => !!cfg.dates.windowEnd && centralDay(t) > cfg.dates.windowEnd;
+/* A contest can keep its own dates inside the window (monthly themes, early deadlines). */
+function catDates(cfg, cat) {
+  const a = [cfg.dates.windowStart, cat.opens].filter(Boolean).sort().pop() || '', b = [cfg.dates.windowEnd, cat.closes].filter(Boolean).sort()[0] || '';
+  return { from: a, to: b };
+}
+const catOpen = (cfg, cat, t) => { const { from, to } = catDates(cfg, cat), d = centralDay(t); return !!from && d >= from && (!to || d <= to); };
 
 /* ---- headlines: UIL counts every letter, number, space, punctuation mark and symbol as 1 ---- */
 function headlineCount(s) { return [...String(s || '').trim()].length; }
@@ -114,9 +132,10 @@ function invoiceLines(cfg, reg, uploadsByRow) {
   for (const cat of cfg.cats || []) {
     const rows = (reg.roster || []).filter(r => r.cat === cat.id && !r.dropped);
     if (!rows.length) continue;
-    const qty = cat.kind === 'upload' ? rows.reduce((n, r) => n + ((uploadsByRow && uploadsByRow[r.id]) || 0), 0) : rows.length;
-    lines.push({ cat: cat.id, name: cat.name, qty, fee: +cat.fee || 0, amount: qty * (+cat.fee || 0), perUpload: cat.kind === 'upload' });
+    const qty = billsPerItem(cat) ? rows.reduce((n, r) => n + ((uploadsByRow && uploadsByRow[r.id]) || 0), 0) : rows.length;
+    lines.push({ cat: cat.id, name: cat.name, qty, fee: +cat.fee || 0, amount: qty * (+cat.fee || 0), perUpload: billsPerItem(cat), unit: billsPerItem(cat) ? entryWord(cat) : '' });
   }
+  if (+cfg.schoolFee > 0 && (reg.roster || []).some(r => !r.dropped)) lines.unshift({ cat: '', name: 'School entry fee', qty: 1, fee: +cfg.schoolFee, amount: +cfg.schoolFee, perUpload: false, unit: '' });
   return { lines, total: lines.reduce((t, l) => t + l.amount, 0) };
 }
 
@@ -139,4 +158,4 @@ function photoChecks(cfg, cat, m) {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = { KINDS, AREAS, CONFERENCES, pad3, money, catSlug, catDefaults, virtualMeetTemplate, blankTemplate, centralDay, weekday, niceDate, regOpen, windowOpen, promptsOut, windowOver, headlineCount, lineStatus, parseHeadSpec, parseChoiceLine, parseChoices, gradePart1, publicPrompt, assignNumbers, invoiceLines, photoChecks };
+if (typeof module !== 'undefined') module.exports = { KINDS, AREAS, ACCEPTS, LINK_AREAS, entryWord, billsPerItem, catDates, catOpen, CONFERENCES, pad3, money, catSlug, catDefaults, virtualMeetTemplate, blankTemplate, centralDay, weekday, niceDate, regOpen, windowOpen, promptsOut, windowOver, headlineCount, lineStatus, parseHeadSpec, parseChoiceLine, parseChoices, gradePart1, publicPrompt, assignNumbers, invoiceLines, photoChecks };

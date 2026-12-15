@@ -71,3 +71,17 @@ fieldset{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;ma
 .itext{fill:var(--red);font:italic 16px system-ui,sans-serif}
 .itextin{position:absolute;z-index:3;width:180px;padding:2px 6px;border:1px dashed var(--red);color:var(--red);font:italic 16px system-ui,sans-serif;background:#fff}
 @media print{.mast,.sbar,.tabs{display:none}}
+/* template picker */
+.orgtabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:8px 0 14px}
+.tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-bottom:16px}
+.tpl{display:flex;flex-direction:column;gap:4px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;font:inherit;color:inherit;cursor:pointer}
+.tpl:hover{border-color:#9aa6b2}.tpl.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);background:var(--accent-soft)}
+.newc{border-top:1px solid var(--line);padding-top:14px}
+/* contest rules in the host editor */
+td.rules{min-width:330px}.rgrid{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:flex-end;margin-bottom:4px}
+.mini{display:flex;flex-direction:column;font-size:.8rem;color:var(--muted);gap:2px}.mini input,.mini select{font-size:.9rem}.mini input[type=date]{width:140px}
+/* long rosters grouped by area */
+details.area{border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;margin:8px 0;background:#fff}details.area>summary{cursor:pointer;font-weight:700;padding:4px 0}
+p.small{font-size:.88rem;margin:2px 0 6px}.rrow select.div{width:auto;max-width:150px}
+.row.tight input[type=url]{flex:2;min-width:200px}.row.tight input[data-title]{flex:1;min-width:120px}
+table.cats td:nth-child(2) select,table.cats td:nth-child(3) select{min-width:150px}table.cats td:nth-child(4) input{width:70px}td.rules select:not([name=accept]){max-width:220px}

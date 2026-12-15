@@ -3,6 +3,7 @@
    each contest's records live under the key 'c:<contest id>'. */
 const crypto = require('crypto');
 const L = require('../lib/logic.js');
+const T = require('../lib/templates.js');
 const getStore = require('../lib/store.js');
 
 const SITE = '_site', CL = '_contests';
@@ -81,21 +82,26 @@ async function config(rec) { const c = await doc(NS(rec.id), 'config', 'main'); 
 function publicContest(rec, cfg) {
   return {
     id: rec.id, slug: rec.slug, name: cfg.name, intro: cfg.intro || '', host: rec.hostName || '', dates: cfg.dates, payGate: !!cfg.payGate, pay: cfg.pay || {}, conferences: cfg.conferences || L.CONFERENCES,
-    cats: (cfg.cats || []).map(c => ({ id: c.id, name: c.name, kind: c.kind, area: c.area, fee: c.fee, minutes: c.minutes, prefix: c.prefix, prompt: !!c.prompt, capture: !!c.capture, orient: c.orient, bw: c.bw, caption: c.caption, maxMB: c.maxMB, rules: c.rules || '' })),
+    divisions: cfg.divisions || [], schoolFee: +cfg.schoolFee || 0, awards: cfg.awards || null, org: cfg.org || '',
+    cats: (cfg.cats || []).map(c => ({ id: c.id, name: c.name, kind: c.kind, area: c.area, fee: c.fee, minutes: c.minutes, prefix: c.prefix, prompt: !!c.prompt, capture: !!c.capture, orient: c.orient, bw: c.bw, caption: c.caption, maxMB: c.maxMB, rules: c.rules || '',
+      accept: c.accept || 'file', pieces: c.pieces || 1, maxPer: c.maxPer || 0, perSchool: c.perSchool || 0, team: c.team == null ? 1 : c.team, onsite: !!c.onsite, opens: c.opens || '', closes: c.closes || '' })),
     status: L.windowOver(cfg, clock()) ? 'over' : L.windowOpen(cfg, clock()) ? 'window' : L.regOpen(cfg, clock()) ? 'registration' : 'closed'
   };
 }
 const slugify = s => lc(s).normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'contest';
 function cleanConfig(old, c) {
   const d = c.dates || {}, iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';
-  const cats = (Array.isArray(c.cats) ? c.cats : []).slice(0, 60).map(x => {
+  const int = (v, lo, hi, dflt) => { const n = Math.round(+v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt; };
+  const cats = (Array.isArray(c.cats) ? c.cats : []).slice(0, 200).map(x => {
     const k = L.KINDS[x.kind] ? x.kind : 'writing', y = L.catDefaults({ kind: k });
     return {
       id: L.catSlug(x.id || x.name), name: clip(x.name || 'Contest', 80), kind: k, area: L.AREAS[x.area] ? x.area : y.area,
       fee: Math.max(0, Math.min(1000, +x.fee || 0)), minutes: Math.max(0, Math.min(600, Math.round(+x.minutes || 0))),
       prefix: clip(String(x.prefix || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), 4), start: Math.max(1, Math.min(9000, Math.round(+x.start || 1))),
       prompt: !!x.prompt, capture: !!x.capture, orient: ['any', 'horizontal', 'vertical'].includes(x.orient) ? x.orient : 'any',
-      bw: x.bw === 'no' ? 'no' : 'yes', caption: ['none', 'name', 'full'].includes(x.caption) ? x.caption : 'none', maxMB: Math.max(1, Math.min(200, +x.maxMB || 25)), rules: clip(x.rules, 4000)
+      bw: x.bw === 'no' ? 'no' : 'yes', caption: ['none', 'name', 'full'].includes(x.caption) ? x.caption : 'none', maxMB: Math.max(1, Math.min(200, +x.maxMB || 25)), rules: clip(x.rules, 4000),
+      accept: L.ACCEPTS[x.accept] ? x.accept : L.catDefaults({ kind: k, area: x.area }).accept, pieces: int(x.pieces, 1, 50, 1), maxPer: int(x.maxPer, 0, 50, 0), perSchool: int(x.perSchool, 0, 200, 0),
+      team: int(x.team == null ? 1 : x.team, 0, 20, 1), onsite: !!x.onsite, opens: iso(x.opens), closes: iso(x.closes)
     };
   });
   const ids = new Set(); for (const x of cats) { let id = x.id, n = 2; while (ids.has(id)) id = x.id + '-' + n++; x.id = id; ids.add(id); }
@@ -104,8 +110,17 @@ function cleanConfig(old, c) {
     dates: { regDeadline: iso(d.regDeadline), windowStart: iso(d.windowStart), windowEnd: iso(d.windowEnd), photoStart: iso(d.photoStart), photoEnd: iso(d.photoEnd), payDeadline: iso(d.payDeadline) },
     payGate: !!c.payGate, pay: { payTo: clip((c.pay || {}).payTo, 120), address: clip((c.pay || {}).address, 300), memo: clip((c.pay || {}).memo, 120), note: clip((c.pay || {}).note, 1000) },
     conferences: (Array.isArray(c.conferences) && c.conferences.length ? c.conferences : L.CONFERENCES).map(x => clip(x, 40)).slice(0, 20),
+    divisions: (Array.isArray(c.divisions) ? c.divisions : []).map(x => clip(x, 40)).filter(Boolean).slice(0, 12),
+    schoolFee: Math.max(0, Math.min(5000, +c.schoolFee || 0)), org: clip(c.org || old.org, 20), template: clip(c.template || old.template, 40),
+    awards: cleanAwards(c.awards || old.awards),
     cats
   };
+}
+
+function cleanAwards(a) {
+  a = a || {};
+  return { method: ['place', 'rate', 'rank', 'screen', 'select', 'score'].includes(a.method) ? a.method : 'place', levels: (Array.isArray(a.levels) ? a.levels : ['1st', '2nd', '3rd', 'Honorable mention']).map(x => clip(x, 60)).filter(Boolean).slice(0, 12),
+    points: (Array.isArray(a.points) ? a.points : []).map(n => Math.max(0, Math.min(100, +n || 0))).slice(0, 12), sweeps: clip(a.sweeps, 80), rounds: clip(a.rounds, 600) };
 }
 
 /* ---------- registrations ---------- */
@@ -116,10 +131,12 @@ async function myReg(p, ctx, rec) {
   return Object.values(all).find(r => ownsReg(r, m.email)) || null;
 }
 async function workAll(rec) { return col(NS(rec.id), 'work'); }
-function uploadsByRow(work) { const m = {}; for (const w of Object.values(work)) m[w.row] = (w.uploads || []).length; return m; }
+function uploadsByRow(work) { const m = {}; for (const w of Object.values(work)) m[w.row] = (w.uploads || []).length + (w.links || []).length; return m; }
 function rosterClean(cfg, roster) {
-  const cats = new Set((cfg.cats || []).map(c => c.id));
-  return (Array.isArray(roster) ? roster : []).slice(0, 600).filter(r => cats.has(r.cat) && String(r.name || '').trim()).map(r => ({ id: /^[a-z0-9]{6,16}$/.test(r.id || '') ? r.id : uid(10), cat: r.cat, name: clip(String(r.name).trim(), 80) }));
+  const cats = Object.fromEntries((cfg.cats || []).map(c => [c.id, c])), divs = cfg.divisions || [];
+  const out = (Array.isArray(roster) ? roster : []).slice(0, 1500).filter(r => cats[r.cat] && String(r.name || '').trim()).map(r => ({ id: /^[a-z0-9]{6,16}$/.test(r.id || '') ? r.id : uid(10), cat: r.cat, name: clip(String(r.name).trim(), 160), div: divs.includes(r.div) ? r.div : (divs[0] || '') }));
+  for (const c of Object.values(cats)) { const n = out.filter(r => r.cat === c.id).length; if (c.perSchool && n > c.perSchool) throw new Error(`${c.name} allows ${c.perSchool} ${c.perSchool === 1 ? 'entry' : 'entries'} per school. You have ${n}.`); }
+  return out;
 }
 function regView(cfg, reg, work) {
   const inv = L.invoiceLines(cfg, reg, uploadsByRow(work));
@@ -150,7 +167,7 @@ async function studentCtx(p) {
 }
 
 /* ---------- files ---------- */
-const FILE_RULES = { prompt: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg))$/ }, scan: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg|heic|heif))$/ }, photo: { mb: 200, types: /^(application\/pdf|image\/(png|jpeg|tiff|heic|heif))$/ }, proof: { mb: 15, types: /^(application\/pdf|image\/(png|jpeg))$/ } };
+const FILE_RULES = { prompt: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg))$/ }, scan: { mb: 40, types: /^(application\/pdf|image\/(png|jpeg|heic|heif))$/ }, photo: { mb: 200, types: /^(application\/pdf|image\/(png|jpeg|gif|tiff|heic|heif)|text\/plain|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/ }, proof: { mb: 15, types: /^(application\/pdf|image\/(png|jpeg))$/ } };
 const safeName = s => String(s || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80);
 
 const API = {
@@ -176,7 +193,7 @@ const API = {
   /* ----- hosts ----- */
   async createContest(p, ctx) {
     const m = await needMe(p, ctx); await throttle('newc:' + m.email, 10, 3600);
-    const t = p.template === 'blank' ? L.blankTemplate() : L.virtualMeetTemplate();
+    const t = T.makeTemplate(p.template || 'virtual');
     const name = clip(p.name || t.name, 120), all = await col(CL, 'contests');
     let slug = slugify(p.slug || name), n = 2; const used = new Set(Object.values(all).map(x => x.slug)); while (used.has(slug)) slug = slugify(p.slug || name) + '-' + n++;
     const rec = { id: uid(10), slug, name, owner: m.email, hosts: [], hostName: clip(p.hostName, 120), created: clock(), test: !!p.test };
@@ -248,7 +265,7 @@ const API = {
     const rec = await needContest(p), cfg = await config(rec), reg = await myReg(p, ctx, rec), now = clock();
     if (!reg) throw new Error('Register your school first.');
     if (!L.windowOpen(cfg, now)) throw new Error('Timed contests can only start during the contest window (' + L.niceDate(cfg.dates.windowStart) + ' to ' + L.niceDate(cfg.dates.windowEnd) + ').');
-    const cat = cfg.cats.find(c => c.id === p.cat); if (!cat || cat.kind === 'upload') throw new Error('Pick a timed contest.');
+    const cat = cfg.cats.find(c => c.id === p.cat); if (!cat || cat.kind === 'upload' || cat.kind === 'inperson') throw new Error('Pick a timed contest.');
     const pr = await doc(NS(rec.id), 'prompts', cat.id); if (!pr) throw new Error('The host hasn\'t posted this prompt yet.');
     const roster = (reg.roster || []).filter(r => r.cat === cat.id), want = new Set(p.rows || roster.map(r => r.id));
     const pick = roster.filter(r => want.has(r.id)); if (!pick.length) throw new Error('Pick at least one student.');
@@ -333,7 +350,7 @@ const API = {
   async uploadUrl(p, ctx) {
     const rec = await needContest(p), kind = p.kind, rule = FILE_RULES[kind]; if (!rule) throw new Error('Unknown upload.');
     const type = String(p.type || ''), size = +p.size || 0;
-    if (!rule.types.test(type)) throw new Error('That kind of file can\'t be uploaded here. Use PDF, JPG or PNG.');
+    if (!rule.types.test(type)) throw new Error('That kind of file can\'t be uploaded here. Use PDF, JPG or PNG' + (kind === 'photo' ? ', or a Word file for writing. Videos and podcasts go in as links.' : '.'));
     await allowUpload(p, ctx, rec, kind, size, rule);
     const path = rec.id + '/' + kind + '/' + uid(12) + '-' + safeName(p.name);
     await put(NS(rec.id), 'pending', path.replace(/\//g, '~'), { path, kind, by: (ctx.me && ctx.me.email) || '', at: clock(), target: clip(p.target, 40) });
@@ -365,10 +382,30 @@ const API = {
     await drop(ns, 'pending', pend.path.replace(/\//g, '~'));
     return f;
   },
+  async addLink(p, ctx) {
+    const rec = await needContest(p), cfg = await config(rec), reg = await myReg(p, ctx, rec); if (!reg) throw new Error('Register your school first.');
+    const row = (reg.roster || []).find(r => r.id === p.row); if (!row) throw new Error('That student is not on your roster.');
+    const cat = cfg.cats.find(c => c.id === row.cat), url = String(p.url || '').trim();
+    if (!cat || cat.kind !== 'upload' || cat.accept === 'file') throw new Error('This contest takes files, not links.');
+    if (!okUrl(url)) throw new Error('Paste the full link, starting with https://');
+    checkCatOpen(cfg, cat, clock());
+    const ns = NS(rec.id), w = (await doc(ns, 'work', row.id)) || { row: row.id, reg: reg.id, cat: row.cat, num: row.num, data: {} };
+    checkRoom(cat, w);
+    if ((w.links || []).some(l => l.url === url)) throw new Error('That link is already entered.');
+    w.links = (w.links || []).concat({ id: uid(8), url: clip(url, 600), title: clip(p.title, 160), caption: clip(p.caption, 3000), at: clock() });
+    await put(ns, 'work', row.id, w);
+    return { ok: true };
+  },
+  async removeLink(p, ctx) {
+    const rec = await needContest(p), cfg = await config(rec), reg = await myReg(p, ctx, rec); if (!reg) throw new Error('Register first.');
+    const ns = NS(rec.id), w = await doc(ns, 'work', p.row); if (!w || w.reg !== reg.id) throw new Error('Not found.');
+    const cat = cfg.cats.find(c => c.id === w.cat); if (cat) checkCatOpen(cfg, cat, clock());
+    w.links = (w.links || []).filter(l => l.id !== p.id); await put(ns, 'work', w.row, w); return { ok: true };
+  },
   async removeUpload(p, ctx) {
     const rec = await needContest(p), cfg = await config(rec), reg = await myReg(p, ctx, rec); if (!reg) throw new Error('Register first.');
-    if (L.windowOver(cfg, clock())) throw new Error('The contest window has closed.');
     const ns = NS(rec.id), w = await doc(ns, 'work', p.row); if (!w || w.reg !== reg.id) throw new Error('Not found.');
+    const cat = cfg.cats.find(c => c.id === w.cat); if (cat && cat.kind === 'upload') checkCatOpen(cfg, cat, clock()); else if (L.windowOver(cfg, clock())) throw new Error('The contest window has closed.');
     for (const k of ['uploads', 'scans']) w[k] = (w[k] || []).filter(f => f.path !== p.path);
     (w.uploads || []).forEach((u, i) => { u.k = i + 1; });
     await put(ns, 'work', w.row, w); await db().files.remove([p.path]); return { ok: true };
@@ -397,11 +434,27 @@ async function allowUpload(p, ctx, rec, kind, size, rule) {
   if (kind === 'proof') { if (mb > rule.mb) throw new Error('Proof of payment can be up to ' + rule.mb + ' MB.'); return; }
   const row = (reg.roster || []).find(r => r.id === p.target); if (!row) throw new Error('That student is not on your roster.');
   const cat = cfg.cats.find(c => c.id === row.cat), now = clock();
-  if (!L.windowOpen(cfg, now)) throw new Error('Entries can be uploaded during the contest window (' + L.niceDate(cfg.dates.windowStart) + ' to ' + L.niceDate(cfg.dates.windowEnd) + ').');
-  if (kind === 'photo' && cat.kind !== 'upload') throw new Error('This contest is taken on the site, not uploaded.');
-  if (kind === 'photo' && mb > (cat.maxMB || 25)) throw new Error('Files in ' + cat.name + ' can be up to ' + (cat.maxMB || 25) + ' MB.');
+  checkCatOpen(cfg, cat, now);
+  if (kind === 'photo') {
+    if (cat.kind !== 'upload') throw new Error(cat.kind === 'inperson' ? 'This contest happens in person.' : 'This contest is taken on the site, not uploaded.');
+    if (cat.accept === 'link') throw new Error(cat.name + ' takes links, not files.');
+    if (mb > (cat.maxMB || 25)) throw new Error('Files in ' + cat.name + ' can be up to ' + (cat.maxMB || 25) + ' MB.');
+    const w = await doc(NS(rec.id), 'work', row.id); checkRoom(cat, w);
+  }
   if (kind === 'scan' && mb > rule.mb) throw new Error('Scans can be up to ' + rule.mb + ' MB.');
 }
+
+function checkCatOpen(cfg, cat, now) {
+  if (L.catOpen(cfg, cat, now)) return;
+  const d = L.catDates(cfg, cat);
+  throw new Error(`${cat.name} takes entries ${L.niceDate(d.from)} to ${L.niceDate(d.to)}.`);
+}
+/* Room left for this student: single items up to maxPer (0 = no limit); sets up to pieces x maxPer. */
+function checkRoom(cat, w) {
+  const have = ((w && w.uploads) || []).length + ((w && w.links) || []).length, cap = cat.pieces > 1 ? cat.pieces * (cat.maxPer || 1) : cat.maxPer;
+  if (cap && have >= cap) throw new Error(cat.pieces > 1 ? `This entry already has all ${cat.pieces} pieces.` : `${cat.name} allows ${cap} ${cap === 1 ? 'entry' : 'entries'} per student.`);
+}
+const okUrl = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.'); } catch (e) { return false; } };
 
 async function saveReg(rec, input, cur, asHost, email) {
   const ns = NS(rec.id), cfg = await config(rec), now = clock(), x = input || {};
@@ -421,7 +474,7 @@ async function saveReg(rec, input, cur, asHost, email) {
       if (next.some(r => !oldIds.has(r.id)) || old.some(r => !nextIds.has(r.id))) throw new Error('Registration closed on ' + L.niceDate(cfg.dates.regDeadline) + '. Email the host to change entries.');
     }
     const byId = Object.fromEntries(old.map(r => [r.id, r]));
-    reg.roster = next.map(r => { const o = byId[r.id]; return o && o.cat === r.cat ? Object.assign({}, o, { name: r.name }) : r; });
+    reg.roster = next.map(r => { const o = byId[r.id]; return o && o.cat === r.cat ? Object.assign({}, o, { name: r.name, div: r.div }) : r; });
   }
   reg.roster = reg.roster || []; reg.updated = now;
   L.assignNumbers(cfg, Object.values(all).filter(r => r.id !== reg.id), reg);
@@ -438,7 +491,7 @@ async function finalizeLate(ns, sessions, work) {      // time ran out with nobo
 }
 function workSummary(work, full) {
   const out = {};
-  for (const [id, w] of Object.entries(work)) out[id] = { row: w.row, reg: w.reg, cat: w.cat, num: w.num, started: w.started || 0, savedAt: w.savedAt || 0, submittedAt: w.submittedAt || 0, auto: !!w.auto, paper: !!w.paper, scans: w.scans || [], uploads: w.uploads || [], data: full ? w.data : undefined };
+  for (const [id, w] of Object.entries(work)) out[id] = { row: w.row, reg: w.reg, cat: w.cat, num: w.num, started: w.started || 0, savedAt: w.savedAt || 0, submittedAt: w.submittedAt || 0, auto: !!w.auto, paper: !!w.paper, scans: w.scans || [], uploads: w.uploads || [], links: w.links || [], data: full ? w.data : undefined };
   return out;
 }
 function sessionView(s, work, now) {

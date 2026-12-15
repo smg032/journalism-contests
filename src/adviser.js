@@ -4,15 +4,15 @@ async function adviserView(slug) {
   const A = S.data.adv, c = A.contest, reg = A.reg;
   const hostLink = A.host ? ` · <a href="#/host/${esc(c.slug)}">Host view</a>` : '';
   if (!reg) {
-    if (c.status !== 'registration') return page(esc(c.name), `<section class="card"><h1>${esc(c.name)}</h1><p>Registration closed on ${esc(L.niceDate(c.dates.regDeadline))}.</p></section>`);
+    if (!L.regOpen(c, Api.now())) return page(esc(c.name), `<section class="card"><h1>${esc(c.name)}</h1><p>Registration closed on ${esc(L.niceDate(c.dates.regDeadline))}.</p></section>`);
     return page(`<a href="#/c/${esc(c.slug)}">${esc(c.name)}</a>${hostLink}`, `<form class="card" data-form="register"><h1>Register your school</h1>${schoolFields({ email: A.me.email, adviser: A.me.name }, c)}
       <h2>Students</h2><p class="muted">Add each student to every contest they'll enter. Contestant numbers are assigned when you register. You can change entries until ${esc(L.niceDate(c.dates.regDeadline))}.</p>
       ${rosterEditor(c, [], true)}<button class="btn primary">Register</button></form>`);
   }
-  const open = c.status === 'window', locked = c.status !== 'registration';
+  const open = c.status === 'window', locked = !L.regOpen(c, Api.now());
   const S2 = (title, body, id) => `<section class="card" id="${id || ''}"><h2>${title}</h2>${body}</section>`;
   return page(`<a href="#/c/${esc(c.slug)}">${esc(c.name)}</a> · ${esc(reg.school)}${hostLink}`, `
-    <div class="status ${c.status}">${{ registration: `Registration is open until ${esc(L.niceDate(c.dates.regDeadline))}.`, closed: `Registration is closed. The contest window opens ${esc(L.niceDate(c.dates.windowStart))}.`, window: `The contest window is open until ${esc(L.niceDate(c.dates.windowEnd))}.`, over: 'The contest window has closed.' }[c.status]}</div>
+    <div class="status ${c.status}">${{ registration: `Registration is open until ${esc(L.niceDate(c.dates.regDeadline))}.`, closed: `Registration is closed. The contest window opens ${esc(L.niceDate(c.dates.windowStart))}.`, window: `The contest window is open until ${esc(L.niceDate(c.dates.windowEnd))}.${locked ? '' : ` You can still add or drop entries until ${esc(L.niceDate(c.dates.regDeadline))}.`}`, over: 'The contest window has closed.' }[c.status]}</div>
     ${open || c.status === 'over' ? S2('Contest window', windowPanel(A), 'window') : ''}
     ${S2('Students and contestant numbers', `<form data-form="saveRoster">${rosterEditor(c, reg.roster, !locked)}${locked ? '<p class="muted">Entries are locked. Email the host to make changes.</p>' : '<button class="btn primary">Save students</button>'}</form>`, 'students')}
     ${S2('Invoice and payment', payPanel(A), 'pay')}
@@ -26,27 +26,39 @@ function schoolFields(r, c) {
     <h3>Billing contact</h3><div class="grid3">${field('Name', inp('billName', b.name))}${field('Email', inp('billEmail', b.email, 'type="email"'))}${field('Phone', inp('billPhone', b.phone, 'type="tel"'))}</div>`;
 }
 const schoolData = d => ({ school: d.school, conf: d.conf, adviser: d.adviser, email: d.email, phone: d.phone, address: d.address, bill: { name: d.billName, email: d.billEmail, phone: d.billPhone } });
+const nameHint = cat => cat.team === 0 ? 'Students on this entry' : cat.team > 1 ? `Student names (up to ${cat.team})` : 'Student name';
+function divSelect(c, v, editable) { return c.divisions && c.divisions.length ? `<select class="div" aria-label="Division" ${editable ? '' : 'disabled'}>${c.divisions.map(d => opt(d, d, v)).join('')}</select>` : ''; }
 function rosterEditor(c, roster, editable) {
-  return `<div class="roster">${c.cats.map(cat => {
-    const rows = roster.filter(r => r.cat === cat.id);
-    return `<fieldset data-cat="${cat.id}"><legend>${esc(cat.name)} <span class="muted">${L.money(cat.fee)}${cat.kind === 'upload' ? ' per photo or design' : ''}</span></legend>
-      ${rows.map(r => `<div class="rrow" data-id="${r.id}">${r.num ? `<span class="num">${esc(r.num)}</span>` : ''}<input value="${esc(r.name)}" aria-label="Student name" ${editable ? '' : 'disabled'}>${editable ? '<button type="button" class="link bad" data-act="rowDel">Remove</button>' : ''}</div>`).join('')}
-      ${editable ? `<div class="rrow add"><input placeholder="Add a student" aria-label="Add a student to ${esc(cat.name)}" data-add><button type="button" class="link" data-act="rowAdd">Add</button></div>` : rows.length ? '' : '<p class="muted">None</p>'}</fieldset>`;
-  }).join('')}</div>`;
+  const one = cat => {
+    const rows = roster.filter(r => r.cat === cat.id), full = cat.perSchool && rows.length >= cat.perSchool;
+    return `<fieldset data-cat="${cat.id}" data-max="${cat.perSchool || 0}"><legend>${esc(cat.name)} <span class="muted">${esc(catFacts(cat, c).join(' · '))}</span></legend>
+      ${cat.rules ? `<p class="muted small">${esc(cat.rules)}</p>` : ''}
+      ${rows.map(r => `<div class="rrow" data-id="${r.id}">${r.num ? `<span class="num">${esc(r.num)}</span>` : ''}<input value="${esc(r.name)}" aria-label="${nameHint(cat)}" ${editable ? '' : 'disabled'}>${divSelect(c, r.div, editable)}${editable ? '<button type="button" class="link bad" data-act="rowDel">Remove</button>' : ''}</div>`).join('')}
+      ${editable ? `<div class="rrow add"${full ? ' hidden' : ''}><input placeholder="${cat.team === 1 ? 'Add a student' : 'Add an entry: ' + nameHint(cat).toLowerCase()}" aria-label="Add to ${esc(cat.name)}" data-add>${divSelect(c, '', true)}<button type="button" class="link" data-act="rowAdd">Add</button></div>` : rows.length ? '' : '<p class="muted">None</p>'}</fieldset>`;
+  };
+  const areas = Object.keys(L.AREAS).filter(a => c.cats.some(x => x.area === a)), many = c.cats.length > 20;
+  if (!many) return `<div class="roster">${c.cats.map(one).join('')}</div>`;
+  return `<div class="roster">${areas.map(a => { const cats = c.cats.filter(x => x.area === a), n = roster.filter(r => cats.some(x => x.id === r.cat)).length;
+    return `<details class="area"${n ? ' open' : ''}><summary>${esc(L.AREAS[a])} <span class="muted">${plural(cats.length, 'contest')}${n ? ' · ' + plural(n, 'entry', 'entries') : ''}</span></summary>${cats.map(one).join('')}</details>`; }).join('')}</div>`;
 }
 function rosterFrom(form) {
   const out = [];
   for (const fs of $$('fieldset[data-cat]', form)) {
-    for (const r of $$('.rrow[data-id]', fs)) { const v = r.querySelector('input').value.trim(); if (v) out.push({ id: r.dataset.id, cat: fs.dataset.cat, name: v }); }
-    const add = fs.querySelector('[data-add]'); if (add && add.value.trim()) for (const n of add.value.split(/\n|;/)) if (n.trim()) out.push({ id: rid(), cat: fs.dataset.cat, name: n.trim() });
+    for (const r of $$('.rrow[data-id]', fs)) { const v = r.querySelector('input').value.trim(), dv = r.querySelector('select.div'); if (v) out.push({ id: r.dataset.id, cat: fs.dataset.cat, name: v, div: dv ? dv.value : '' }); }
+    const add = fs.querySelector('[data-add]'), dv = add && add.parentNode.querySelector('select.div');
+    if (add && add.value.trim()) for (const n of add.value.split(/\n|;/)) if (n.trim()) out.push({ id: rid(), cat: fs.dataset.cat, name: n.trim(), div: dv ? dv.value : '' });
   }
   return out;
 }
-ACT.rowDel = el => el.closest('.rrow').remove();
+ACT.rowDel = el => { const fs = el.closest('fieldset'); el.closest('.rrow').remove(); const add = fs && fs.querySelector('.rrow.add'); if (add) add.hidden = false; };
 ACT.rowAdd = el => {
-  const row = el.closest('.rrow'), v = row.querySelector('input').value.trim(); if (!v) return;
-  const d = document.createElement('div'); d.className = 'rrow'; d.dataset.id = rid(); d.innerHTML = `<input value="${esc(v)}" aria-label="Student name"><button type="button" class="link bad" data-act="rowDel">Remove</button>`;
-  row.before(d); row.querySelector('input').value = ''; row.querySelector('input').focus();
+  const row = el.closest('.rrow'), fs = row.closest('fieldset'), v = row.querySelector('input').value.trim(); if (!v) return;
+  const max = +fs.dataset.max, dv = row.querySelector('select.div');
+  const d = document.createElement('div'); d.className = 'rrow'; d.dataset.id = rid();
+  d.innerHTML = `<input value="${esc(v)}" aria-label="${esc(row.querySelector('input').getAttribute('aria-label'))}">${dv ? dv.outerHTML.replace(/ selected/g, '') : ''}<button type="button" class="link bad" data-act="rowDel">Remove</button>`;
+  if (dv) d.querySelector('select').value = dv.value;
+  row.before(d); row.querySelector('input').value = '';
+  if (max && $$('.rrow[data-id]', fs).length >= max) row.hidden = true; else row.querySelector('input').focus();
 };
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-add]')) { e.preventDefault(); ACT.rowAdd(e.target.closest('.rrow').querySelector('[data-act]')); } });
 FORM.register = async (f, d) => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: Object.assign(schoolData(d), { roster: rosterFrom(f) }) }); S.ui.reload = true; S.meChecked = false; toast('Registered. Your contestant numbers are below.'); render(); };
@@ -76,33 +88,41 @@ ACT.printInvoice = () => {
 
 /* ----- the contest window ----- */
 function windowPanel(A) {
-  const c = A.contest, reg = A.reg, timed = c.cats.filter(x => x.kind !== 'upload'), up = c.cats.filter(x => x.kind === 'upload');
+  const c = A.contest, reg = A.reg, timed = c.cats.filter(x => !['upload', 'inperson'].includes(x.kind)), up = c.cats.filter(x => x.kind === 'upload'), live = c.cats.filter(x => x.kind === 'inperson');
   const mine = cat => reg.roster.filter(r => r.cat === cat.id);
   const st = r => { const w = A.work[r.id] || {}; return w.paper ? 'Paper scan uploaded' : w.submittedAt ? 'Turned in' : w.started ? 'Writing' : 'Not started'; };
-  const live = A.sessions.filter(s => !s.closed);
+  const open = A.sessions.filter(s => !s.closed);
   const timedHtml = timed.filter(cat => mine(cat).length).map(cat => {
-    const ses = live.find(s => s.cat === cat.id);
+    const ses = open.find(s => s.cat === cat.id);
     return `<div class="tcat" data-cat="${cat.id}"><h3>${esc(cat.name)} <span class="muted">${cat.minutes} minutes</span></h3>
       ${ses ? sessionPanel(ses, reg) : `<table class="grid small"><tbody>${mine(cat).map(r => `<tr><td><label class="check"><input type="checkbox" data-row="${r.id}" ${A.work[r.id] && (A.work[r.id].started || A.work[r.id].submittedAt) ? '' : 'checked'}> ${esc(r.num)} · ${esc(r.name)}</label></td><td>${st(r)}</td>
         <td><label class="link file">Upload paper entry<input type="file" accept="application/pdf,image/*" data-chg="scanFile" data-row="${r.id}" hidden></label></td></tr>`).join('')}</tbody></table>
         ${c.status === 'window' ? `<button class="btn primary" data-act="startSession" data-cat="${cat.id}">Start ${esc(cat.name)} for checked students</button>` : ''}`}</div>`;
   }).join('');
-  const upHtml = up.filter(cat => mine(cat).length).map(cat => `<div class="ucat"><h3>${esc(cat.name)}</h3>${uploadRules(c, cat)}
-    ${mine(cat).map(r => { const w = A.work[r.id] || {}; return `<div class="urow"><b>${esc(r.num)} · ${esc(r.name)}</b>
-      ${(w.uploads || []).map(u => `<div class="upl"><button class="link" data-act="openMine" data-path="${esc(u.path)}">Entry ${u.k}: ${esc(u.name)}</button>${u.taken ? ` <span class="muted">taken ${esc(u.taken)}</span>` : ''}
-        ${(u.checks || []).map(x => `<div class="flag">${esc(x)}</div>`).join('')}${c.status === 'window' ? `<button class="link bad" data-act="removeUpload" data-row="${r.id}" data-path="${esc(u.path)}">Remove</button>` : ''}</div>`).join('')}
-      ${c.status === 'window' ? `<div class="uadd">${cat.caption !== 'none' ? `<textarea rows="2" placeholder="${cat.caption === 'full' ? 'Caption: action, background and a direct quote' : 'Caption: the subject\'s name and context'}" data-cap="${r.id}" aria-label="Caption for ${esc(r.name)}"></textarea>` : ''}
-        <label class="btn file">Upload ${cat.area === 'photo' ? 'photo' : 'design'}<input type="file" accept="image/*,application/pdf" data-chg="entryFile" data-row="${r.id}" data-cat="${cat.id}" hidden></label></div>` : ''}</div>`; }).join('')}</div>`).join('');
+  const now = Api.now();
+  const upHtml = up.filter(cat => mine(cat).length).map(cat => { const isOpen = L.catOpen(c, cat, now), dts = L.catDates(c, cat);
+    return `<div class="ucat"><h3>${esc(cat.name)}</h3>${uploadRules(c, cat)}${isOpen ? '' : `<p class="note">Entries for this contest are taken ${esc(L.niceDate(dts.from))} to ${esc(L.niceDate(dts.to))}.</p>`}
+    ${mine(cat).map(r => { const w = A.work[r.id] || {}, have = (w.uploads || []).length + (w.links || []).length, cap = cat.pieces > 1 ? cat.pieces * (cat.maxPer || 1) : cat.maxPer, room = !cap || have < cap;
+      return `<div class="urow"><b>${esc(r.num)} · ${esc(r.name)}</b>${r.div ? ` <span class="muted">${esc(r.div)}</span>` : ''}${cat.pieces > 1 ? ` <span class="${have >= cat.pieces ? 'ok' : 'muted'}">${have} of ${cat.pieces} pieces</span>` : ''}
+      ${(w.uploads || []).map(u => `<div class="upl"><button class="link" data-act="openMine" data-path="${esc(u.path)}">${cat.pieces > 1 ? 'Piece' : 'Entry'} ${u.k}: ${esc(u.name)}</button>${u.taken ? ` <span class="muted">taken ${esc(u.taken)}</span>` : ''}
+        ${(u.checks || []).map(x => `<div class="flag">${esc(x)}</div>`).join('')}${isOpen ? `<button class="link bad" data-act="removeUpload" data-row="${r.id}" data-path="${esc(u.path)}">Remove</button>` : ''}</div>`).join('')}
+      ${(w.links || []).map(l => `<div class="upl"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a>${isOpen ? `<button class="link bad" data-act="removeLink" data-row="${r.id}" data-id="${esc(l.id)}">Remove</button>` : ''}</div>`).join('')}
+      ${isOpen && room ? `<div class="uadd">${cat.caption !== 'none' ? `<textarea rows="2" placeholder="${cat.caption === 'full' ? 'Caption: action, background and a direct quote' : 'Caption: the subject\'s name and context'}" data-cap="${r.id}" aria-label="Caption for ${esc(r.name)}"></textarea>` : ''}
+        ${cat.accept !== 'file' ? `<div class="row tight"><input type="url" placeholder="https://… link to the ${cat.area === 'video' ? 'video' : cat.area === 'audio' ? 'episode' : cat.area === 'online' ? 'post or page' : 'entry'}" data-url="${r.id}" aria-label="Link for ${esc(r.name)}"><input placeholder="Title (optional)" data-title="${r.id}" aria-label="Title for ${esc(r.name)}"><button class="btn" data-act="addLink" data-row="${r.id}">Add link</button></div>` : ''}
+        ${cat.accept !== 'link' ? `<label class="btn file">Upload ${cat.area === 'photo' ? 'photo' : 'file'}<input type="file" accept="${cat.area === 'photo' ? 'image/*' : 'application/pdf,image/*,.doc,.docx,.txt'}" data-chg="entryFile" data-row="${r.id}" data-cat="${cat.id}" hidden></label>` : ''}</div>` : ''}</div>`; }).join('')}</div>`; }).join('');
+  const liveHtml = live.filter(cat => mine(cat).length).map(cat => `<li><b>${esc(cat.name)}</b>: ${mine(cat).map(r => esc(r.num + ' ' + r.name)).join(', ')}</li>`).join('');
   return `<div class="row"><button class="btn" data-act="printPrompts">Print all prompts</button>${promptFiles(A)}</div>
     ${timedHtml ? `<h3 class="sec">Timed contests on the site</h3><p class="muted">Check the students taking a contest now and press Start. Give them the join code. Their work saves every few seconds and turns itself in when time runs out. Writing on paper instead? Upload a scan of each entry.</p>${timedHtml}` : ''}
-    ${upHtml ? `<h3 class="sec">Photo and design entries</h3><p class="muted">Upload as many entries per student as you like. Each one is checked against the contest rules as it uploads.</p>${upHtml}` : ''}`;
+    ${upHtml ? `<h3 class="sec">Entries sent in</h3><p class="muted">Upload files or add links for each student. Photos are checked against the contest rules as they upload.</p>${upHtml}` : ''}
+    ${liveHtml ? `<h3 class="sec">In person</h3><p class="muted">These happen at the event. Nothing to send in; the host enters results.</p><ul class="plain">${liveHtml}</ul>` : ''}`;
 }
 function uploadRules(c, cat) {
   const r = [];
   if (cat.capture && c.dates.photoStart) r.push(`taken ${L.niceDate(c.dates.photoStart)} to ${L.niceDate(c.dates.photoEnd)}`);
   if (cat.orient !== 'any') r.push(cat.orient + ' only'); if (cat.bw === 'no') r.push('no black and white');
   if (cat.caption === 'full') r.push('full caption with a quote'); if (cat.caption === 'name') r.push('caption with the subject\'s name');
-  r.push('up to ' + cat.maxMB + ' MB');
+  if (cat.accept !== 'link') r.push('files up to ' + cat.maxMB + ' MB'); if (cat.accept === 'link') r.push('send a link'); if (cat.pieces > 1) r.push(cat.pieces + ' pieces make one entry');
+  if (cat.maxPer && !(cat.pieces > 1)) r.push(cat.maxPer + ' per student'); if (cat.rules) r.push(cat.rules);
   return `<p class="muted">Rules: ${esc(r.join(' · '))}</p>`;
 }
 function promptFiles(A) {
@@ -134,6 +154,12 @@ CHG.entryFile = async el => {
   S.ui.reload = true; render();
   toast(r && r.name ? 'Uploaded.' : 'Uploaded.');
 };
+ACT.addLink = async el => {
+  const A = S.data.adv, row = el.dataset.row, url = $(`[data-url="${row}"]`).value.trim(), title = $(`[data-title="${row}"]`).value.trim(), cap = $(`[data-cap="${row}"]`);
+  if (!url) { toast('Paste the link first.'); return; }
+  await Api.call('addLink', { c: A.contest.id, row, url, title, caption: cap ? cap.value : '' }); S.ui.reload = true; render(); toast('Link added.');
+};
+ACT.removeLink = async el => { if (!(await ask('Remove this link?', 'Remove'))) return; const A = S.data.adv; await Api.call('removeLink', { c: A.contest.id, row: el.dataset.row, id: el.dataset.id }); S.ui.reload = true; render(); };
 ACT.removeUpload = async el => { if (!(await ask('Remove this entry?', 'Remove'))) return; const A = S.data.adv; await Api.call('removeUpload', { c: A.contest.id, row: el.dataset.row, path: el.dataset.path }); S.ui.reload = true; render(); };
 ACT.printPrompts = async () => {
   const A = S.data.adv, pk = await Api.call('promptPacket', { c: A.contest.id }), w = window.open('', '_blank');

@@ -8,6 +8,7 @@ function mast(sub) {
   return `<header class="mast"><div class="mi"><a class="brand" href="#/">${esc(S.site)}</a>${sub ? `<span class="crumb">${sub}</span>` : ''}
     <nav>${me ? `<span class="who">${esc(me.email)}</span><button class="link" data-act="signOut">Sign out</button>` : `<a href="#/signin">Sign in</a>`}</nav></div></header>`;
 }
+const INP = {};
 const page = (sub, body) => mast(sub) + `<main class="wrap">${body}</main>`;
 const loading = sub => page(sub, '<p class="muted">Loading…</p>');
 
@@ -51,17 +52,19 @@ async function homeView() {
       ${me.hosting.length ? `<h3>Hosting</h3><ul class="plain">${me.hosting.map(c => `<li><a href="#/host/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul>` : ''}
       ${me.entered.length ? `<h3>Your school is entered in</h3><ul class="plain">${me.entered.map(c => `<li><a href="#/c/${esc(c.slug)}/school">${esc(c.name)}</a></li>`).join('')}</ul>` : ''}
       <p><a class="btn" href="#/new">Host a new contest</a></p></section>` : '';
+  const groups = Object.entries(T.ORGS).filter(([k]) => k !== 'meet').map(([, n]) => n);
   return page('', `<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, write, upload, judge and post results in one place. Students taking a timed contest: <a href="#/go">enter your join code</a>.</p></section>
     ${mine}
     <section><h2>Open contests</h2>${list.length ? `<div class="cgrid">${list.map(card).join('')}</div>` : '<p class="muted">No contests are listed yet.</p>'}</section>
-    ${me ? '' : '<p class="muted">Hosting a contest? <a href="#/signin">Sign in</a> to start one. Meet Manager accounts work here too.</p>'}`);
+    <section class="card"><h2>Run your contest here</h2><p>Ready-made formats for ${esc(groups.slice(0, -1).join(', '))} and ${esc(groups[groups.length - 1])}, plus virtual meets: ${TPL().filter(t => t.key !== 'blank').length} contests in all, with their categories and entry rules filled in.</p>
+      <p>${me ? '<a class="btn" href="#/new">See the formats</a>' : '<a href="#/signin">Sign in</a> to host one. Meet Manager accounts work here too.'}</p></section>`);
 }
 
 async function contestView(slug) {
   const c = S.data.pub = await Api.call('contest', { c: slug });
   const d = c.dates, byArea = a => c.cats.filter(x => x.area === a);
-  const list = cats => `<ul class="clist">${cats.map(x => `<li><b>${esc(x.name)}</b> <span class="muted">${x.kind === 'upload' ? (x.prompt ? 'prompt, upload' : 'upload') : x.minutes + ' minutes on the site'} · ${L.money(x.fee)} per entry</span></li>`).join('')}</ul>`;
-  const btn = c.status === 'registration' ? `<a class="btn primary" href="#/c/${esc(slug)}/school">Register your school</a>` : `<a class="btn" href="#/c/${esc(slug)}/school">Your school's page</a>`;
+  const list = cats => `<ul class="clist">${cats.map(x => `<li><b>${esc(x.name)}</b> <span class="muted">${catFacts(x, c).join(' · ')}</span></li>`).join('')}</ul>`;
+  const btn = L.regOpen(c, Api.now()) ? `<a class="btn primary" href="#/c/${esc(slug)}/school">Register your school</a>` : `<a class="btn" href="#/c/${esc(slug)}/school">Your school's page</a>`;
   return page(esc(c.name), `<section class="hero"><h1>${esc(c.name)}</h1>${c.host ? `<p class="muted">Hosted by ${esc(c.host)}</p>` : ''}${c.intro ? mdLite(c.intro) : ''}<p>${btn}</p></section>
     <section class="card"><h2>Dates</h2><table class="kv">
       <tr><th>Registration deadline</th><td>${esc(L.niceDate(d.regDeadline))}</td></tr>
@@ -69,7 +72,21 @@ async function contestView(slug) {
       ${d.photoStart ? `<tr><th>Photos must be taken</th><td>${esc(L.niceDate(d.photoStart))} to ${esc(L.niceDate(d.photoEnd))}</td></tr>` : ''}
       <tr><th>Payment or proof of payment</th><td>${esc(L.niceDate(d.payDeadline))}</td></tr></table>
       ${c.payGate ? `<p class="note">${esc(c.pay.note || 'Entries are judged once payment or proof of payment is in.')}</p>` : ''}</section>
-    ${['writing', 'design', 'photo'].filter(a => byArea(a).length).map(a => `<section class="card"><h2>${L.AREAS[a]}</h2>${list(byArea(a))}</section>`).join('')}`);
+    ${c.schoolFee ? `<section class="card"><p>School entry fee: <b>${L.money(c.schoolFee)}</b></p></section>` : ''}
+    ${c.awards && c.awards.levels && c.awards.levels.length ? `<section class="card"><h2>Awards</h2><p>${esc(c.awards.levels.join(', '))}${c.awards.points && c.awards.points.length ? ` (points: ${esc(c.awards.points.join(', '))})` : ''}${c.awards.sweeps ? `. Points count toward the ${esc(c.awards.sweeps)}.` : '.'}</p>${c.awards.rounds ? `<p class="muted">${esc(c.awards.rounds)}</p>` : ''}</section>` : ''}
+    ${Object.keys(L.AREAS).filter(a => byArea(a).length).map(a => `<section class="card"><h2>${L.AREAS[a]} <span class="muted">${byArea(a).length}</span></h2>${list(byArea(a))}</section>`).join('')}`);
+}
+/* Short facts about one contest, for schools: how it's entered, limits, fee. */
+function catFacts(x, c) {
+  const f = [];
+  if (x.kind === 'inperson') f.push('in person');
+  else if (x.kind !== 'upload') f.push(x.minutes + ' minutes' + (x.onsite ? ', on site' : ' on the site'));
+  else { f.push((x.onsite ? 'made on site, ' : '') + (x.pieces > 1 ? `set of ${x.pieces}` : 'one') + ' ' + (x.accept === 'link' ? (x.pieces > 1 ? 'links' : 'link') : x.area === 'photo' ? (x.pieces > 1 ? 'photos' : 'photo') : x.accept === 'both' ? (x.pieces > 1 ? 'files or links' : 'file or link') : (x.pieces > 1 ? 'files' : 'file'))); if (x.prompt) f.push('prompt'); }
+  if (x.team === 0) f.push('any number of students'); else if (x.team > 1) f.push('teams of up to ' + x.team);
+  if (x.perSchool) f.push(x.perSchool + ' per school'); if (x.maxPer && x.kind === 'upload' && !(x.pieces > 1)) f.push(x.maxPer + ' per student');
+  if (x.opens || x.closes) { const r = L.catDates(c, x); f.push('entries ' + L.niceDate(r.from) + ' to ' + L.niceDate(r.to)); }
+  f.push(x.fee ? L.money(x.fee) + (L.billsPerItem(x) ? ' each' : ' per entry') : 'no fee');
+  return f;
 }
 
 function signinView(next) {
@@ -99,15 +116,26 @@ ACT.signOut = () => { Auth.signOut(); S.meChecked = true; go(''); };
 ACT.askYes = () => { closeModal(); if (S._ask) S._ask(true); S._ask = null; };
 ACT.askNo = () => { closeModal(); if (S._ask) S._ask(false); S._ask = null; };
 
+const TPL = (() => { let x; return () => (x = x || T.templateList()); })();
 function newContestView() {
-  return page('New contest', `<section class="card narrow"><h1>Host a contest</h1>
-    <form data-form="newContest">
-      ${field('Contest name', inp('name', 'Virtual Journalism Meet ' + (new Date().getFullYear() + 1), 'required'))}
-      ${field('Hosted by', inp('hostName', '', 'placeholder="School or organization"'))}
-      ${field('Start from', `<select name="template">${opt('virtual', 'Virtual journalism meet (UIL writing, design and photo contests)', 'virtual')}${opt('blank', 'Blank contest', '')}</select>`, 'Everything can be changed after.')}
-      <button class="btn primary">Create contest</button></form></section>`);
+  const list = TPL(), pick = list.find(t => t.key === S.ui.tpl) || list[0], org = S.ui.tplOrg || pick.org;
+  const orgs = Object.keys(T.ORGS).filter(o => list.some(t => t.org === o));
+  const year = new Date().getFullYear() + (new Date().getMonth() >= 6 ? 1 : 0);
+  const suggested = T.makeTemplate(pick.key, year).name;
+  return page('New contest', `<section class="card"><h1>Host a contest</h1>
+    <p class="muted">Pick the contest you run. Its categories, entry rules and award levels fill in from the group's current rules, and you can change anything after.</p>
+    <div class="orgtabs" role="tablist">${orgs.map(o => `<button type="button" class="tab${o === org ? ' on' : ''}" data-act="tplOrg" data-k="${o}" role="tab" aria-selected="${o === org}">${esc(T.ORGS[o])}</button>`).join('')}</div>
+    <div class="tpls">${list.filter(t => t.org === org).map(t => `<button type="button" class="tpl${t.key === pick.key ? ' on' : ''}" data-act="tplPick" data-k="${t.key}" aria-pressed="${t.key === pick.key}">
+      <b>${esc(t.name)}</b><span>${esc(t.blurb)}</span><span class="muted">${t.count ? plural(t.count, 'contest') : 'Empty'}</span></button>`).join('')}</div>
+    <form data-form="newContest" class="newc"><input type="hidden" name="template" value="${esc(pick.key)}">
+      <div class="grid2">${field('Contest name', inp('name', S.ui.tplName && S.ui.tplNameFor === pick.key ? S.ui.tplName : suggested, 'required data-inp="tplName"'))}
+      ${field('Hosted by', inp('hostName', '', 'placeholder="School or organization"'))}</div>
+      <button class="btn primary">Create ${esc(pick.name)}</button></form></section>`);
 }
-FORM.newContest = async (f, d) => { const r = await Api.call('createContest', d); S.meChecked = false; toast('Contest created. Check the dates and fees first.'); go('host/' + r.slug); };
+ACT.tplOrg = el => { S.ui.tplOrg = el.dataset.k; const first = TPL().find(t => t.org === el.dataset.k); if (first) S.ui.tpl = first.key; render(); };
+ACT.tplPick = el => { S.ui.tpl = el.dataset.k; render(); };
+INP.tplName = el => { S.ui.tplName = el.value; S.ui.tplNameFor = S.ui.tpl || TPL()[0].key; };
+FORM.newContest = async (f, d) => { const r = await Api.call('createContest', d); S.meChecked = false; S.ui.tplName = ''; toast('Contest created. Set the dates and check the fees first.'); go('host/' + r.slug); };
 
 /* ----- event wiring ----- */
 document.addEventListener('click', async e => {
@@ -120,7 +148,7 @@ document.addEventListener('change', async e => {
   try { await fn(el, e); } catch (err) { toast(err.message, 'bad', 7000); }
 });
 document.addEventListener('input', e => { const el = e.target.closest('[data-inp]'); if (el && INP[el.dataset.inp]) INP[el.dataset.inp](el, e); });
-const INP = {};
+
 document.addEventListener('submit', async e => {
   const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
   const fn = FORM[f.dataset.form]; if (!fn) return;

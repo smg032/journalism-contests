@@ -5,12 +5,15 @@ const out = (f, s) => { const p = path.join(__dirname, 'project', f); fs.mkdirSy
 const logic = R('src/logic.js');
 const names = /module\.exports = \{([^}]+)\}/.exec(logic)[1];
 const order = ['base.js', 'app.js', 'host.js', 'adviser.js', 'student.js'];
+const tpl = R('src/templates.js'), tnames = /module\.exports = \{([^}]+)\}/.exec(tpl)[1];
 const client = '/* ===== logic.js ===== */\n' + logic.replace(/^if \(typeof module.*$/m, '') + `\nconst L = {${names}};\n`
+  + '/* ===== templates.js ===== */\n' + tpl.replace(/^if \(typeof module.*$/m, '') + `\nconst T = {${tnames}};\n`
   + order.map(f => `/* ===== ${f} ===== */\n` + R('src/' + f)).join('\n')
-  + `\nif (/^\\/go/.test(location.pathname) && !location.hash) location.hash = '#/go' + (location.pathname.split('/')[2] ? '/' + location.pathname.split('/')[2] : '');\nAuth.fromHash(); Auth.conf().then(c => { S.site = c.site || S.site; document.title = S.site; }).catch(() => {}); render();\nif (window.__TEST__) window.__c = { S, STU, L, render };`;
+  + `\nif (/^\\/go/.test(location.pathname) && !location.hash) location.hash = '#/go' + (location.pathname.split('/')[2] ? '/' + location.pathname.split('/')[2] : '');\nAuth.fromHash(); Auth.conf().then(c => { S.site = c.site || S.site; document.title = S.site; }).catch(() => {}); render();\nif (window.__TEST__) window.__c = { S, STU, L, T, Api, render };`;
 const html = R('src/template.html').replace('/*STYLES*/', () => R('src/styles.css')).replace('/*SCRIPTS*/', () => client);
 out('index.html', html);
 out('lib/logic.js', logic);
+out('lib/templates.js', tpl);
 out('lib/store.js', R('lib/store.js'));
 out('api/index.js', R('src-server/api.js'));
 out('package.json', JSON.stringify({ name: 'journalism-contests', private: true, version: '0.1.0', description: 'Journalism contest site: registration, timed write-offs, uploads, judging and results.', engines: { node: '22.x' } }, null, 2) + '\n');
