@@ -19,10 +19,11 @@ const BASE = 'http://localhost:5180';
   // ---- the picker ----
   const h = await mk(); await signUp(h, 'Tess Host', 'tess@atpi.example');
   await h.goto(BASE + '/'); await W(h, 700);
-  ok(/Ready-made formats for UIL, ILPC, ATPI, TAJE, JEA, SIPA, Quill and Scroll, CSPA and NSPA/.test(await h.innerText('main')), 'front page names every group');
+  const fp = await h.innerText('main');
+  ok(/Ready-made formats for UIL, ILPC, ATPI and TAJE/.test(fp) && !/JEA|SIPA|Quill|CSPA|NSPA/.test(fp), 'front page names the four Texas groups and no others');
   await h.goto(BASE + '/#/new'); await W(h, 600);
   const orgs = await h.$$eval('.orgtabs .tab', els => els.map(e => e.textContent));
-  ok(['UIL', 'ILPC', 'ATPI', 'TAJE', 'JEA', 'SIPA', 'Quill and Scroll', 'CSPA', 'NSPA', 'Virtual meets'].every(o => orgs.includes(o)), 'picker has a tab for each group: ' + orgs.join(', '));
+  ok(orgs.join() === 'UIL,ILPC,ATPI,TAJE,Virtual meets', 'picker has a tab for each group: ' + orgs.join(', '));
   await h.click('.orgtabs [data-k=atpi]'); await W(h, 300);
   const atpi = await h.$$eval('.tpl b', els => els.map(e => e.textContent));
   ok(['Fall Contest', 'Top Program (spring portfolios)', 'Rising Star Program (spring portfolios)', 'Top Video Program', 'Winter Conference contests', 'Social Media Contests'].every(n => atpi.includes(n)), 'ATPI lists every contest: ' + atpi.join('; '));
@@ -72,14 +73,16 @@ const BASE = 'http://localhost:5180';
   const one = await api(a, 'saveReg', { c: T2.id, reg: { school: 'Lamar MS', adviser: 'Ann', email: 'ann@school.example', roster: [{ cat: arch.id, name: 'Portfolio A' }] } });
   ok(one.d && one.d.invoice.total === 20 && one.d.invoice.lines[0].name === 'School entry fee', 'the school is billed $20 once');
 
-  // ---- a few other groups build cleanly through the server ----
-  for (const [key, n] of [['cspa-gc', 146], ['jea-nsmc', 50], ['sipa-media', 110], ['taje-news', 74], ['nspa-ia', 47], ['ilpc-print', 31], ['qs-wvm', 43]]) {
+  // ---- a few other formats build cleanly through the server ----
+  for (const [key, n] of [['taje-news', 74], ['taje-ff', 36], ['ilpc-print', 31], ['ilpc-yb', 26], ['atpi-winter', 14], ['uil-meet', 5]]) {
     const made = await api(h, 'createContest', { template: key, name: key + ' test', test: 1 });
     const got = made.d && (await api(h, 'hostLoad', { c: made.d.slug })).d.config.cats.length;
     ok(got === n, `${key}: ${got} of ${n} contests saved`);
   }
-  const jea = (await api(h, 'createContest', { template: 'jea-nsmc', name: 'JEA check', test: 1 })).d, J = (await api(h, 'contest', { c: jea.slug })).d;
-  ok(J.cats.filter(x => x.onsite).length === 23 && J.cats.find(x => x.name === '01 Newswriting (on-site)').kind === 'writing', 'JEA: 23 on-site contests (per JEA\'s published list); on-site writing can run as a timed contest here');
+  const gone = (await api(h, 'createContest', { template: 'jea-nsmc', name: 'Old key', test: 1 })).d, G = (await api(h, 'hostLoad', { c: gone.slug })).d.config;
+  ok(G.template === 'virtual', 'an old format name falls back to the virtual meet instead of failing');
+  const ff = (await api(h, 'contest', { c: (await api(h, 'createContest', { template: 'taje-ff', name: 'FF check', test: 1 })).d.slug })).d;
+  ok(ff.cats.filter(x => x.onsite).length > 5 && ff.cats.some(x => x.kind === 'writing' && x.onsite), 'TAJE Fall Fiesta: on-site writing can run as a timed contest here');
 
   await h.goto(BASE + '/#/c/' + fall); await W(h, 700);
   const pub = await h.innerText('main');
