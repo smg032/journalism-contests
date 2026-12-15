@@ -15,11 +15,12 @@ const sre = async p => { await p; S.ui.reload = true; render(); };
 
 function siteContests(D) {
   const f = S.ui.siteFind || '', show = S.ui.siteShow || 'real', list = D.contests.filter(c => (show === 'all' || (show === 'test') === c.test) && (!f || (c.name + ' ' + c.owner + ' ' + c.hostName).toLowerCase().includes(f.toLowerCase())));
-  const row = c => `<li class="sc"><div class="row"><div class="grow"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : ''}${c.hidden ? ' <span class="tag">Hidden</span>' : ''} <span class="tag ${c.status}">${statusWord(c.status)}</span><br>
+  const row = c => `<li class="sc"><div class="row"><div class="grow"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : c.draft ? ' <span class="tag draft">Draft</span>' : ''}${c.hidden ? ' <span class="tag">Hidden</span>' : ''} ${c.draft ? '' : `<span class="tag ${c.status}">${statusWord(c.status)}</span>`}<br>
       <span class="muted small">${esc(c.hostName || '')}${c.hostName ? ' · ' : ''}manager ${esc(c.owner)}${c.hosts.length ? ` + ${plural(c.hosts.length, 'co-host')}` : ''} · ${plural(c.schools, 'school')}, ${plural(c.entries, 'entry', 'entries')}, ${plural(c.judges, 'judge')}</span></div>
-      <a class="btn small primary" href="#/host/${esc(c.slug)}">Open as manager</a></div>
+      ${c.draft ? `<button class="btn small primary" data-act="sitePub" data-id="${c.id}" data-k="1">Publish</button>` : ''}<a class="btn small${c.draft ? '' : ' primary'}" href="#/host/${esc(c.slug)}">Open as manager</a></div>
     <details><summary class="link small">More</summary><div class="row tight wrap">
       <a class="btn small" href="#/c/${esc(c.slug)}">Public page</a>
+ ${c.test || c.draft ? '' : `<button class="btn small" data-act="sitePub" data-id="${c.id}" data-k="0">Unpublish</button>`}
       ${c.test ? '' : `<button class="btn small" data-act="siteHide" data-id="${c.id}" data-k="${c.hidden ? 0 : 1}">${c.hidden ? 'Show on the front page' : 'Hide from the front page'}</button>`}
       <form class="row tight" data-form="siteOwner" data-id="${c.id}">${inp('owner', '', 'type="email" placeholder="New manager\'s email" required aria-label="New manager for ' + esc(c.name) + '"')}<button class="btn small">Change manager</button></form>
       <button class="btn small bad" data-act="siteDel" data-id="${c.id}" data-name="${esc(c.name)}">Delete</button></div>
@@ -31,6 +32,7 @@ function siteContests(D) {
 let siteFindT = 0;
 INP.siteFind = el => { S.ui.siteFind = el.value; clearTimeout(siteFindT); siteFindT = setTimeout(() => { render().then(() => { const i = $('[data-inp=siteFind]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 300); };
 CHG.siteShow = el => { S.ui.siteShow = el.value; render(); };
+ACT.sitePub = el => sre(Api.call('publishContest', { c: el.dataset.id, on: el.dataset.k === '1' }));
 ACT.siteHide = el => sre(Api.call('siteContest', { c: el.dataset.id, hidden: el.dataset.k === '1' }));
 FORM.siteOwner = async (f, d) => { await Api.call('siteContest', { c: f.dataset.id, owner: d.owner }); toast('Manager changed.'); S.ui.reload = true; render(); };
 ACT.siteDel = el => {

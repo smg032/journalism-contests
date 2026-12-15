@@ -18,6 +18,8 @@ const BASE = 'http://localhost:5180';
   const h = await mk(); await signUp(h, 'Hal Host', 'hal@host.example', 'manager');
   ok(/#\/manage$/.test(h.url()), 'manager sign-in lands on Manage contests');
   const made = (await api(h, 'createContest', { template: 'virtual', name: 'Spring Write-Off', hostName: 'Hal High' })).d;
+  const outsider = await mk(); await outsider.goto(BASE + '/#/'); await W(outsider, 600);
+  ok(/isn't published yet/.test((await api(outsider, 'contest', { c: made.slug })).e || ''), 'a new contest is a draft nobody else can open');
   ok(/Only site managers/.test((await api(h, 'siteLoad', {})).e || ''), 'a contest manager can\'t open the site manager page');
 
   // ---- the front page has a site manager sign-in; the owner lands on the site page ----
@@ -28,7 +30,9 @@ const BASE = 'http://localhost:5180';
   await o.click('[data-act=signMode]'); await o.fill('input[name=name]', 'Owner'); await o.fill('input[name=email]', 'admin@test.example'); await o.fill('input[name=pw]', 'secret-pass-1'); await o.click('form button.primary'); await W(o, 1200);
   let txt = await o.innerText('main');
   ok(/#\/site$/.test(o.url()) && /Site manager/.test(txt) && /Spring Write-Off/.test(txt) && /hal@host\.example/.test(txt), 'the owner lands on the site page and sees every contest and its manager');
-  ok(/1 school|0 schools/.test(txt) && !!(await o.$('a[href^="#/host/spring-write-off"]')), 'each contest shows its counts and opens as manager');
+  ok(/1 school|0 schools/.test(txt) && !!(await o.$('a[href^="#/host/spring-write-off"]')) && /Draft/.test(txt), 'each contest shows its counts, draft or live, and opens as manager');
+  await o.click(`[data-act=sitePub][data-id="${made.id}"][data-k="1"]`); await W(o, 900);
+  ok(!(await api(outsider, 'contest', { c: made.slug })).e && (await api(outsider, 'contests', {})).d.some(c => c.id === made.id), 'the site manager publishes it from the site page');
   await o.goto(BASE + '/#/'); await W(o, 700);
   ok(/Site manager/.test(await o.innerText('.doors')) && !!(await o.$('header a[href="#/site"]')), 'signed in, the owner gets a Site manager button and a Site link');
 

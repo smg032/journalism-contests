@@ -5,10 +5,22 @@ async function hostView(slug) {
   const H = S.data.host, t = S.ui.htab || 'setup';
   const body = await { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries, judges: hostJudges, results: hostResults, messages: hostMessages }[t](H);
   const testBar = H.rec.test ? `<div class="status closed testbar">This is a test meet; only you can see it. Try it as a school on <a href="#/c/${esc(H.rec.slug)}/school">your test school's page</a>, or as a judge on <a href="#/c/${esc(H.rec.slug)}/judge">the judging page</a>. Judges, you included, see no entries until you release them on the Judges tab. <button class="link bad" data-act="delTest">Delete this test meet</button></div>` : '';
-  return page(`<a href="#/c/${esc(H.rec.slug)}">${esc(H.config.name)}</a> · Host`, `
-    ${testBar}<nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>
+  const pubBar = H.rec.test ? '' : H.rec.draft
+    ? `<div class="status closed draftbar"><div class="grow"><b>Draft.</b> Only managers and site managers can see this contest. Schools can't register, judges can't sign up, and it isn't on the front page.</div><button class="btn primary" data-act="pubOn">Publish</button></div>`
+    : `<div class="livebar"><span class="tag window">Live</span> <span class="muted small">Published${H.rec.publishedAt ? ' ' + esc(new Date(H.rec.publishedAt).toLocaleDateString()) : ''}. Schools and judges can find it.</span> <button class="link small" data-act="pubOff">Unpublish</button></div>`;
+  return page(`<a href="#/c/${esc(H.rec.slug)}">${esc(H.config.name)}</a> · Manager`, `
+    ${testBar}${pubBar}<nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>
     <label class="tabsel"><span>Section</span><select data-chg="htabSel" aria-label="Section">${HTABS.map(([k, l]) => opt(k, l, t)).join('')}</select></label>${body}`);
 }
+ACT.pubOn = async () => {
+  const H = S.data.host, d = H.config.dates, today = L.centralDay(Api.now()), warn = [];
+  if (!d.regDeadline || !d.windowStart) warn.push('Some dates are still empty.');
+  else if (d.regDeadline < today) warn.push('The registration deadline (' + L.niceDate(d.regDeadline) + ') has already passed.');
+  if (!H.config.cats.length) warn.push('There are no contests in it yet.');
+  if (!(await ask(`Publish ${H.config.name}? It shows on the front page, schools can register and judges can sign up.${warn.length ? ' Check first: ' + warn.join(' ') : ''}`, 'Publish'))) return;
+  await Api.call('publishContest', { c: H.rec.id, on: true }); S.ui.reload = true; S.meChecked = false; toast('Published. It\'s live.'); render();
+};
+ACT.pubOff = async () => { const H = S.data.host; if (!(await ask(`Unpublish ${H.config.name}? It goes back to a draft: off the front page, and schools and judges can't open it until you publish again. Nothing is deleted.`, 'Unpublish'))) return; await Api.call('publishContest', { c: H.rec.id, on: false }); S.ui.reload = true; S.meChecked = false; toast('Back to a draft.'); render(); };
 ACT.htab = el => { S.ui.htab = el.dataset.k; S.ui.draft = null; S.ui.jreload = true; render(); };
 CHG.htabSel = el => ACT.htab({ dataset: { k: el.value } });
 const draftCfg = () => (S.ui.draft = S.ui.draft || clone(S.data.host.config));

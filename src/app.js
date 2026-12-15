@@ -76,20 +76,18 @@ async function homeView() {
     ? (me.admin ? door('site', '#/site', 'Site manager', 'Every contest on the site') : '') + door('manager', '#/manage', 'Manage contests', n('hosting') ? plural(n('hosting'), 'contest') + ' you manage' : '') + door('school', '#/schools', 'School', n('entered') ? 'Entered in ' + plural(n('entered'), 'contest') : 'Student Work, Your Work, Contest Entries') + door('judge', '#/judging', 'Judging', n('judging') ? 'Judging ' + plural(n('judging'), 'contest') : '')
     : door('manager', '#/signin/manager', 'Manager sign-in') + door('school', '#/signin/school', 'School sign-in') + door('judge', '#/signin/judge', 'Judge sign-in');
   const notice = (await Auth.conf().catch(() => ({}))).notice;
-  return page('', `${notice ? `<div class="status registration notice">${esc(notice)}</div>` : ''}<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, enter, judge and post results in one place.${me ? ` Signed in as ${esc(me.email)}.` : ''}</p></section>
+  return page('', `${notice ? `<div class="status registration notice">${esc(notice)}</div>` : ''}<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, enter, judge and post results in one place.${me ? ` Signed in as ${esc(me.email)}.` : ''}</p>
+      <p><a class="btn primary big" href="${me ? '#/new' : '#/signin/manager'}">Host a Contest</a> <span class="muted small">Ready-made formats for ${esc(groups.slice(0, -1).join(', '))} and ${esc(groups[groups.length - 1])}, plus virtual meets.</span></p></section>
     <div class="doors">${doors}<a class="door" href="#/go"><b>Students</b><span>Taking a timed contest? Type the join code your adviser gives you.</span><span class="btn">Enter a join code</span></a></div>
-
     <section><h2>Open contests</h2>${list.length ? `<div class="cgrid">${list.map(c => ccard(c)).join('')}</div>` : '<p class="muted">No contests are listed yet.</p>'}</section>
-    <section class="card"><h2>Run your contest here</h2><p>Ready-made formats for ${esc(groups.slice(0, -1).join(', '))} and ${esc(groups[groups.length - 1])}, plus virtual meets: ${TPL().filter(t => t.key !== 'blank').length} contests in all, with their categories and entry rules filled in.</p>
-      <p><a class="btn" href="${me ? '#/new' : '#/signin/manager'}">${me ? 'See the formats' : 'Sign in to host one'}</a></p></section>
     ${me && me.admin ? '' : `<footer class="sitefoot"><a href="#/signin/site">Site manager sign-in</a></footer>`}`);
 }
 /* Contest managers: every contest you run, and a way to start one. */
 function manageView() {
   const me = S.me, list = me.hosting || [];
   return page('Manage contests', `<section class="card"><h1>Contests you manage</h1>
-    ${list.length ? `<ul class="biglist">${list.map(c => `<li><a href="#/host/${esc(c.slug)}"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : ''}<span class="go">Open</span></a></li>`).join('')}</ul>` : '<p class="muted">You aren\'t managing a contest yet.</p>'}
-    ${me.canHost === false ? '<p class="note">Starting contests here is limited to approved contest managers. Ask a site manager to add your email. You can still manage any contest whose manager adds you as a co-host.</p>' : '<p><a class="btn primary" href="#/new">Host a new contest</a> <a class="btn" href="#/new">Try a test meet</a></p>'}
+    ${list.length ? `<ul class="biglist">${list.map(c => `<li><a href="#/host/${esc(c.slug)}"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : c.draft ? ' <span class="tag draft">Draft</span>' : ' <span class="tag window">Live</span>'}<span class="go">Open</span></a></li>`).join('')}</ul>` : '<p class="muted">You aren\'t managing a contest yet.</p>'}
+    ${me.canHost === false ? '<p class="note">Starting contests here is limited to approved contest managers. Ask a site manager to add your email. You can still manage any contest whose manager adds you as a co-host.</p>' : '<p><a class="btn primary" href="#/new">Host a Contest</a> <a class="btn" href="#/new">Try a test meet</a></p><p class="muted small">New contests start as drafts. Nobody else sees one until you or a site manager publishes it.</p>'}
     ${me.admin ? '<p class="muted small">You\'re a site manager, so every contest on the site is listed. <a href="#/site">Open the site manager page</a>.</p>' : '<p class="muted small">A co-host? Ask the contest\'s manager to add your email under Setup › Co-hosts.</p>'}</section>`);
 }
 async function contestView(slug) {
@@ -97,7 +95,7 @@ async function contestView(slug) {
   const d = c.dates, byArea = a => c.cats.filter(x => x.area === a);
   const list = cats => `<ul class="clist">${cats.map(x => `<li><b>${esc(x.name)}</b> <span class="muted">${catFacts(x, c).join(' · ')}</span></li>`).join('')}</ul>`;
   const btn = L.regOpen(c, Api.now()) ? `<a class="btn primary" href="#/c/${esc(slug)}/school">Register your school</a>` : `<a class="btn" href="#/c/${esc(slug)}/school">Your school's page</a>`;
-  return page(esc(c.name), `<section class="hero"><h1>${esc(c.name)}</h1>${c.host ? `<p class="muted">Hosted by ${esc(c.host)}</p>` : ''}${c.intro ? mdLite(c.intro) : ''}<p>${c.released ? `<a class="btn primary" href="#/c/${esc(slug)}/results">See the results</a> ` : ''}${btn} <a class="btn" href="#/c/${esc(slug)}/judge">Judge this contest</a></p></section>
+  return page(esc(c.name), `${c.draft ? `<div class="status closed draftbar"><b>Draft preview.</b> Only this contest's managers and site managers can see this page. <a href="#/host/${esc(slug)}">Publish it from the manager page</a>.</div>` : ''}<section class="hero"><h1>${esc(c.name)}</h1>${c.host ? `<p class="muted">Hosted by ${esc(c.host)}</p>` : ''}${c.intro ? mdLite(c.intro) : ''}<p>${c.released ? `<a class="btn primary" href="#/c/${esc(slug)}/results">See the results</a> ` : ''}${btn} <a class="btn" href="#/c/${esc(slug)}/judge">Judge this contest</a></p></section>
     <section class="card"><h2>Dates</h2><table class="kv">
       <tr><th>Registration deadline</th><td>${esc(L.niceDate(d.regDeadline))}</td></tr>
       <tr><th>Contest window</th><td>${esc(L.niceDate(d.windowStart))} to ${esc(L.niceDate(d.windowEnd))}</td></tr>
@@ -156,7 +154,7 @@ function newContestView() {
   const year = new Date().getFullYear() + (new Date().getMonth() >= 6 ? 1 : 0);
   const suggested = T.makeTemplate(pick.key, year).name;
   return page('New contest', `<section class="card"><h1>Host a contest</h1>
-    <p class="muted">Pick the contest you run. Its categories, entry rules and award levels fill in from the group's current rules, and you can change anything after.</p>
+    <p class="muted">Pick the contest you run. Its categories, entry rules and award levels fill in from the group's current rules, and you can change anything after. It starts as a <b>draft</b>: nobody else sees it until you publish.</p>
     <div class="orgtabs" role="tablist">${orgs.map(o => `<button type="button" class="tab${o === org ? ' on' : ''}" data-act="tplOrg" data-k="${o}" role="tab" aria-selected="${o === org}">${esc(T.ORGS[o])}</button>`).join('')}</div>
     <div class="tpls">${list.filter(t => t.org === org).map(t => `<button type="button" class="tpl${t.key === pick.key ? ' on' : ''}" data-act="tplPick" data-k="${t.key}" aria-pressed="${t.key === pick.key}">
       <b>${esc(t.name)}</b><span>${esc(t.blurb)}</span><span class="muted">${t.count ? plural(t.count, 'contest') : 'Empty'}</span></button>`).join('')}</div>
@@ -171,7 +169,7 @@ ACT.tplOrg = el => { S.ui.tplOrg = el.dataset.k; const first = TPL().find(t => t
 ACT.tplPick = el => { S.ui.tpl = el.dataset.k; render(); };
 INP.tplName = el => { S.ui.tplName = el.value; S.ui.tplNameFor = S.ui.tpl || TPL()[0].key; };
 ACT.seedTest = async el => { el.disabled = true; toast('Building your test meet. This takes a few seconds…', 'wait', 15000); try { const r = await Api.call('seedTestMeet', { template: el.dataset.k }); S.meChecked = false; toast(`Test meet ready: ${r.schools} schools, ${r.entries} entries.`); go('host/' + r.slug); } finally { el.disabled = false; } };
-FORM.newContest = async (f, d) => { const r = await Api.call('createContest', d); S.meChecked = false; S.ui.tplName = ''; toast('Contest created. Set the dates and check the fees first.'); go('host/' + r.slug); };
+FORM.newContest = async (f, d) => { const r = await Api.call('createContest', d); S.meChecked = false; S.ui.tplName = ''; toast('Draft created. Set the dates and fees, then Publish when it\'s ready.', '', 7000); go('host/' + r.slug); };
 
 /* ----- event wiring ----- */
 document.addEventListener('click', async e => {

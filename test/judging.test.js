@@ -21,7 +21,7 @@ const BASE = 'http://localhost:5180';
   const h = await mk(); await signUp(h, 'Hal Host', 'hal@host.example');
   const made = (await api(h, 'createContest', { template: 'atpi-fall', name: 'Fall Photo 2027' })).d, slug = made.slug;
   let cfg = (await api(h, 'hostLoad', { c: slug })).d.config; Object.assign(cfg.dates, { regDeadline: '2027-01-10', windowStart: '2026-12-01', windowEnd: '2027-01-15' });
-  cfg.cats = cfg.cats.filter(c => ['Sports Action', 'News'].includes(c.name)); await api(h, 'saveConfig', { c: made.id, config: cfg });
+  cfg.cats = cfg.cats.filter(c => ['Sports Action', 'News'].includes(c.name)); await api(h, 'saveConfig', { c: made.id, config: cfg }); await api(h, 'publishContest', { c: made.id, on: true });
   await api(h, 'judgingSave', { c: made.id, settings: { library: ['Strong peak action', 'Watch the background'], feedback: 'with-results' } });
 
   // ---- two schools enter photos ----
@@ -135,7 +135,7 @@ const BASE = 'http://localhost:5180';
   ok(/2nd/.test(txt) && /Strong peak action nice timing/.test(txt) && /Crop tighter here/.test(txt) && !/Yuri/.test(txt), 'the adviser sees the award and the comments, signed only "Judge A/B"'); if (fails) console.log(txt.slice(0, 800));
 
   // ---- a UIL-style ranking with three judges ----
-  const uil = (await api(h, 'createContest', { template: 'uil-meet', name: 'UIL Check' })).d;
+  const uil = (await api(h, 'createContest', { template: 'uil-meet', name: 'UIL Check' })).d; await api(h, 'publishContest', { c: uil.id, on: true });
   let ucfg = (await api(h, 'hostLoad', { c: uil.slug })).d.config; const news = ucfg.cats.find(c => c.name === 'News Writing').id;
   await api(A.pg, 'saveReg', { c: uil.id, reg: { school: 'Austin High', adviser: 'Ann', email: 'ann@a.example', roster: [{ cat: news, name: 'A1' }, { cat: news, name: 'A2' }] } });
   await api(B.pg, 'saveReg', { c: uil.id, reg: { school: 'Bowie High', adviser: 'Bob', email: 'bob@b.example', roster: [{ cat: news, name: 'B1' }, { cat: news, name: 'B2' }] } });

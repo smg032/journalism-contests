@@ -38,6 +38,7 @@ module.exports = async (req, res) => {
   const ctx = { req, ip: String(req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || 'x').split(',')[0].trim() };
   try {
     const fn = API[action]; if (!fn) throw new Error('Unknown action.');
+    if (p && p.c) { const rec = await contestRec(p.c); if (rec && rec.draft && !(await isHost(p, ctx, rec))) throw new Error('This contest isn\'t published yet.'); }      // drafts: managers and site managers only
     const data = await fn(p || {}, ctx);
     send(200, { ok: true, data, now: clock() });
   } catch (e) { send(200, { ok: false, error: dbError(e) }); }
@@ -193,7 +194,7 @@ const API = {
   async whoami(p, ctx) {
     const m = await me(p, ctx); if (!m) return null;
     const all = await col(CL, 'contests'), admin = await isSiteMgr(p, ctx), owner = siteAdmins().includes(m.email), host = await canHost(p, ctx);
-    const hosting = Object.values(all).filter(r => admin || hostsOf(r).includes(m.email)).map(r => ({ id: r.id, slug: r.slug, name: r.name }));
+    const hosting = Object.values(all).filter(r => admin || hostsOf(r).includes(m.email)).map(r => ({ id: r.id, slug: r.slug, name: r.name, draft: !!r.draft, test: !!r.test }));
     const entered = [], judging = [];
     await Promise.all(Object.values(all).map(async r => {
       const all2 = await rows(NS(r.id)), live = c => all2.filter(x => x.col === c && !x.deleted && x.data).map(x => x.data), regs = live('regs'), js = live('judges');
@@ -205,10 +206,16 @@ const API = {
   },
   async contests() {
     const all = await col(CL, 'contests'), out = [];
-    for (const r of Object.values(all)) { if (r.test || r.hidden) continue; const c = await doc(NS(r.id), 'config', 'main'); if (c) out.push(publicContest(r, c)); }
+    for (const r of Object.values(all)) { if (r.test || r.hidden || r.draft) continue; const c = await doc(NS(r.id), 'config', 'main'); if (c) out.push(publicContest(r, c)); }
     return out.sort((a, b) => String(a.dates.windowStart).localeCompare(String(b.dates.windowStart)));
   },
-  async contest(p) { const rec = await needContest(p); return Object.assign(publicContest(rec, await config(rec)), { released: !!(await judgingDoc(rec)).released }); },
+  async contest(p) { const rec = await needContest(p); return Object.assign(publicContest(rec, await config(rec)), { released: !!(await judgingDoc(rec)).released, draft: !!rec.draft }); },
+  /* A draft goes live when a contest manager or site manager publishes it. */
+  async publishContest(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); if (rec.test) throw new Error('Test meets stay private.');
+    rec.draft = p.on === false; if (!rec.draft) { rec.publishedAt = clock(); rec.publishedBy = (await me(p, ctx)).email; }
+    await put(CL, 'contests', rec.id, rec); return { draft: rec.draft };
+  },
 
   /* ----- hosts ----- */
   async createContest(p, ctx) {
@@ -216,7 +223,7 @@ const API = {
     const t = T.makeTemplate(p.template || 'virtual');
     const name = clip(p.name || t.name, 120), all = await col(CL, 'contests');
     let slug = slugify(p.slug || name), n = 2; const used = new Set(Object.values(all).map(x => x.slug)); while (used.has(slug)) slug = slugify(p.slug || name) + '-' + n++;
-    const rec = { id: uid(10), slug, name, owner: m.email, hosts: [], hostName: clip(p.hostName, 120), created: clock(), test: !!p.test };
+    const rec = { id: uid(10), slug, name, owner: m.email, hosts: [], hostName: clip(p.hostName, 120), created: clock(), test: !!p.test, draft: !p.test };      // new contests start as drafts
     await put(CL, 'contests', rec.id, rec);
     await put(NS(rec.id), 'config', 'main', cleanConfig({}, Object.assign(t, { name })));
     const st = (await siteCfg(ctx)).starter; if (st.length) await put(NS(rec.id), 'judging', 'main', Object.assign(JDEF(), { library: st.slice() }));
@@ -1042,7 +1049,7 @@ Object.assign(API, {
     await needSite(p, ctx); const sc = await siteCfg(ctx), all = Object.values(await col(CL, 'contests'));
     const contests = await Promise.all(all.map(async r => {
       const rs = await rows(NS(r.id)), live = c => rs.filter(x => x.col === c && !x.deleted && x.data).map(x => x.data), cfg = (live('config')[0]) || null, regs = live('regs');
-      return { id: r.id, slug: r.slug, name: cfg ? cfg.name : r.name, owner: r.owner, hosts: r.hosts || [], hostName: r.hostName || '', test: !!r.test, hidden: !!r.hidden, created: r.created || 0,
+      return { id: r.id, slug: r.slug, name: cfg ? cfg.name : r.name, owner: r.owner, hosts: r.hosts || [], hostName: r.hostName || '', test: !!r.test, hidden: !!r.hidden, draft: !!r.draft, created: r.created || 0,
         status: cfg ? publicContest(r, cfg).status : 'closed', windowStart: cfg ? cfg.dates.windowStart : '', schools: regs.length, entries: regs.reduce((n, x) => n + (x.roster || []).filter(y => !y.dropped).length, 0), judges: live('judges').length };
     }));
     contests.sort((a, b) => (a.test - b.test) || String(b.windowStart).localeCompare(String(a.windowStart)) || a.name.localeCompare(b.name));

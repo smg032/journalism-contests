@@ -36,7 +36,7 @@ const BASE = 'http://localhost:5180';
   const cfg = (await api(h, 'hostLoad', { c: fall })).d.config;
   Object.assign(cfg.dates, { regDeadline: '2027-01-10', windowStart: '2026-12-01', windowEnd: '2027-01-15' });
   ok(cfg.divisions.join() === 'Advanced,Beginning,K-8,Faculty' && cfg.awards.method === 'screen', 'divisions and the thumbs-then-place judging come with it');
-  await api(h, 'saveConfig', { c: cfg.id || (await api(h, 'contest', { c: fall })).d.id, config: cfg });
+  await api(h, 'saveConfig', { c: cfg.id || (await api(h, 'contest', { c: fall })).d.id, config: cfg }); await api(h, 'publishContest', { c: fall, on: true });
 
   // ---- a school enters ----
   const a = await mk(); await signUp(a, 'Ann Adviser', 'ann@school.example');
@@ -66,7 +66,7 @@ const BASE = 'http://localhost:5180';
   // ---- per-school limits and a school fee (Top Program) ----
   await h.goto(BASE + '/#/new'); await W(h, 500); await h.click('.orgtabs [data-k=atpi]'); await W(h, 300); await h.click('[data-act=tplPick][data-k=atpi-top]'); await W(h, 300);
   await h.click('form[data-form=newContest] button.primary'); await W(h, 1200);
-  const top = h.url().split('/host/')[1], T2 = (await api(a, 'contest', { c: top })).d;
+  const top = h.url().split('/host/')[1]; await api(h, 'publishContest', { c: top, on: true }); const T2 = (await api(a, 'contest', { c: top })).d;
   const arch = T2.cats.find(x => x.name === 'Architecture');
   ok(arch.pieces === 10 && arch.perSchool === 1 && T2.schoolFee === 20, 'Top Program: 10-image portfolios, one per category, $20 per school');
   const two = await api(a, 'saveReg', { c: T2.id, reg: { school: 'Lamar MS', adviser: 'Ann', email: 'ann@school.example', roster: [{ cat: arch.id, name: 'Portfolio A' }, { cat: arch.id, name: 'Portfolio B' }] } });

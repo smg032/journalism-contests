@@ -48,6 +48,15 @@ const shot = process.env.SHOTS || '/home/claude/meet/contest/test';
   await h.click('[data-act=promptSave]'); await W(h, 600);
   ok(/2 questions, 0 without/.test(await h.innerText('main')), 'copy editing Part 1 reads the starred answers');
 
+  // ---- a draft until the manager publishes ----
+  ok(/Draft\./.test(await h.innerText('main')) && !!(await h.$('[data-act=pubOn]')), 'a new contest is a draft, with a Publish button');
+  const peek = await mk(); await peek.goto(BASE + '/#/c/' + slug); await W(peek, 900);
+  ok(/isn't published yet/.test(await peek.innerText('main')), 'nobody else can open a draft');
+  await peek.goto(BASE + '/#/'); await W(peek, 800); ok(!/Caney Creek/.test(await peek.innerText('main')) && /Host a Contest/.test(await peek.innerText('main')), 'a draft isn\'t on the front page, which has a Host a Contest button');
+  await h.click('[data-act=pubOn]'); await W(h, 400); await h.click('#modal [data-act=askYes]'); await W(h, 1000);
+  ok(/Live/.test(await h.innerText('main')) && !(await h.$('[data-act=pubOn]')), 'Publish makes it live');
+  await peek.reload(); await W(peek, 900); ok(/Caney Creek/.test(await peek.innerText('main')), 'once published, it\'s on the front page');
+
   // ---- adviser registers ----
   const a = await mk();
   await signUp(a, 'Ava Adviser', 'ava@school.example');
