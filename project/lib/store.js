@@ -63,6 +63,7 @@ function supabaseStore() {
         if (Array.isArray(j)) for (const x of j) if (x && x.path && (x.signedURL || x.signedUrl)) out[x.path] = base() + '/storage/v1' + (x.signedURL || x.signedUrl);
         return out;
       },
+      async probeBatch() { const r = await fetch(base() + '/storage/v1/object/sign/' + this.bucket(), { method: 'POST', headers: headers(), body: JSON.stringify({ expiresIn: 60, paths: ['_health/none.txt'] }) }); const j = await r.json().catch(() => null); return r.ok && Array.isArray(j) ? true : 'status ' + r.status + ' ' + JSON.stringify(j).slice(0, 120); },
       async exists(path) { const r = await fetch(base() + '/storage/v1/object/info/' + this.bucket() + '/' + path, { headers: headers() }); return r.ok; },
       async remove(paths) { if (!paths.length) return; await fetch(base() + '/storage/v1/object/' + this.bucket(), { method: 'DELETE', headers: headers(), body: JSON.stringify({ prefixes: paths }) }); }
     }
@@ -87,6 +88,7 @@ function memoryStore() {
       async signUpload(path, type) { return { url: '/__files/put?path=' + encodeURIComponent(path), method: 'PUT', headers: { 'Content-Type': type || 'application/octet-stream' } }; },
       async signDownload(path, name) { return '/__files/get?path=' + encodeURIComponent(path) + (name ? '&name=' + encodeURIComponent(name) : ''); },
       async signMany(paths) { const o = {}; for (const p of paths) o[p] = '/__files/get?path=' + encodeURIComponent(p); return o; },
+      async probeBatch() { return true; },
       async exists(path) { return !!(global.__memFiles && global.__memFiles[path]); },
       async remove(paths) { for (const p of paths) if (global.__memFiles) delete global.__memFiles[p]; }
     }

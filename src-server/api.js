@@ -46,6 +46,7 @@ async function health() {
   const why = e => clip(String((e && e.message) || e).replace(/sb_secret_\S+|eyJ[\w.-]+/g, '[key]'), 160);
   try { await db().all(CL); out.db = true; } catch (e) { out.dbError = why(e); }
   try { await db().files.signUpload('_health/check.txt'); out.files = true; } catch (e) { out.filesError = why(e); }
+  try { const b = await db().files.probeBatch(); out.judgeFiles = b === true; if (b !== true) out.judgeFilesError = why(b); } catch (e) { out.judgeFiles = false; out.judgeFilesError = why(e); }
   out.ok = out.db && out.files;
   return out;
 }
