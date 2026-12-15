@@ -383,6 +383,8 @@ const loading = sub => page(sub, '<p class="muted">Loading…</p>');
 async function render() {
   const r = route(), app = $('#app');
   if (r[0] === 'go' || r[0] === 'write') { app.innerHTML = studentView(r); afterStudent(); return; }
+  const conf = await Auth.conf().catch(() => ({ ready: true }));
+  if (conf.ready === false) { app.innerHTML = setupView(); return; }
   if (!S.meChecked) { S.meChecked = true; try { S.me = await Api.call('whoami'); } catch (e) { S.me = null; } }
   let html;
   try {
@@ -401,6 +403,13 @@ function afterRender() { for (const f of afterRender.hooks) f(); afterRender.hoo
 afterRender.hooks = [];
 let renderQueued = 0; function rerender() { if (renderQueued) return; renderQueued = setTimeout(() => { renderQueued = 0; render(); }, 0); }
 
+function setupView() {
+  return page('', `<section class="card narrow"><h1>Almost ready</h1><p>The site is online, but it can't reach its database yet. One setting is missing: the Supabase secret key.</p>
+    <ol><li>In Vercel, open the <b>journalism-contests</b> project, then <b>Settings › Environment Variables</b>.</li>
+    <li>Add <code>SUPABASE_SERVICE_KEY</code> with the same value Meet Manager uses (from your password manager, or Supabase › Project Settings › API Keys). Mark it Sensitive, for Production and Preview.</li>
+    <li>Redeploy: <b>Deployments</b>, the newest one, <b>⋯ › Redeploy</b>.</li></ol>
+    <p class="muted">Then refresh this page.</p></section>`);
+}
 async function homeView() {
   const list = await Api.call('contests'), me = S.me;
   const card = c => `<a class="ccard" href="#/c/${esc(c.slug)}"><b>${esc(c.name)}</b><span>${esc(c.host || '')}</span><span class="muted">Contest window ${esc(L.niceDate(c.dates.windowStart))} to ${esc(L.niceDate(c.dates.windowEnd))}</span><span class="tag ${c.status}">${{ registration: 'Registration open', window: 'Contest window open', over: 'Finished', closed: 'Registration closed' }[c.status]}</span></a>`;

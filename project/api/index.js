@@ -145,7 +145,8 @@ const safeName = s => String(s || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slic
 
 const API = {
   async config() {
-    return { site: SITE_NAME, supabaseUrl: process.env.MOCK_STORE ? '/__mockauth' : (process.env.SUPABASE_URL || ''), anonKey: process.env.SUPABASE_ANON_KEY || '' };
+    const ready = !!process.env.MOCK_STORE || !!(process.env.SUPABASE_URL && (process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY));
+    return { site: SITE_NAME, ready, supabaseUrl: process.env.MOCK_STORE ? '/__mockauth' : (process.env.SUPABASE_URL || ''), anonKey: process.env.SUPABASE_ANON_KEY || '' };
   },
   async whoami(p, ctx) {
     const m = await me(p, ctx); if (!m) return null;

@@ -3,9 +3,9 @@ const crypto = require('crypto');
 
 function supabaseStore() {
   const base = () => String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-  const key = () => String(process.env.SUPABASE_SERVICE_KEY || '');
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
-    throw new Error('The site is missing its database settings. Add SUPABASE_URL and SUPABASE_SERVICE_KEY in Vercel, then redeploy.');
+  const key = () => String(process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '');
+  if (!process.env.SUPABASE_URL || !key()) {
+    throw new Error('The site is missing its database settings. Add SUPABASE_SERVICE_KEY in Vercel (Settings > Environment Variables), then redeploy.');
   }
   const headers = extra => {
     const k = key(), h = Object.assign({ apikey: k, 'Content-Type': 'application/json' }, extra || {});
