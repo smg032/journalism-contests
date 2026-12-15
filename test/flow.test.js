@@ -73,7 +73,9 @@ const shot = process.env.SHOTS || '/home/claude/meet/contest/test';
   await clockTo('2027-01-26T16:00:00Z');
   await a.goto(BASE + '/?x=1#/c/' + slug + '/school'); await W(a, 1200);
   txt = await a.innerText('main');
-  ok(/contest window is open/i.test(txt) && /Timed contests on the site/.test(txt), 'adviser sees the contest window panel');
+  ok(/contest window is open/i.test(txt) && (await a.$$('a.tile')).length >= 5, 'the school page is a set of big buttons, and says the window is open');
+  await a.click('a.tile[href$="/timed"]'); await W(a, 900);
+  ok(/Timed contests on the site/.test(await a.innerText('main')), 'Timed contests opens its own page');
   await a.click('.tcat[data-cat=headline] [data-act=startSession]'); await W(a, 1000);
   const code = (await a.innerText('.tcat[data-cat=headline] .session .code b')).trim();
   ok(/^[A-Z2-9]{6}$/.test(code), 'starting a session shows a six-character join code: ' + code);
@@ -122,11 +124,13 @@ const shot = process.env.SHOTS || '/home/claude/meet/contest/test';
 
   // ---- photo upload with rule checks ----
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAEElEQVR4nGP4z8DAwMDAAAAJ/wH/Ut5U7wAAAABJRU5ErkJggg==', 'base64');
+  await a.goto(BASE + '/#/c/' + slug + '/school/entries'); await W(a, 1000);
   await a.fill('[data-cap]', 'Nikki Dumas runs.');
   await a.setInputFiles('input[data-chg=entryFile]', { name: 'action.png', mimeType: 'image/png', buffer: png }); await W(a, 1800);
   txt = await a.innerText('main');
   ok(/Entry 1: action.png/.test(txt) && /No capture date/.test(txt) && /full story/.test(txt), 'upload flags a missing capture date and a short caption');
-  ok(/\$45/.test(txt), 'invoice adds the photo: $45');
+  await a.goto(BASE + '/#/c/' + slug + '/school/pay'); await W(a, 900);
+  ok(/\$45/.test(await a.innerText('main')), 'invoice adds the photo: $45');
   await a.setInputFiles('input[data-chg=proofFile]', { name: 'po.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') }); await W(a, 1500);
   ok(/Proof of payment received/.test(await a.innerText('#pay')), 'proof of payment upload sets the status');
 

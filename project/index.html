@@ -129,6 +129,39 @@ tr.split td{background:var(--warn-soft)}tr.out td{color:var(--muted)}
 @media (max-width:760px){.libwrap{grid-template-columns:1fr}}
 .mbox{max-height:calc(100vh - 32px);overflow:auto}.mbox.big{max-width:min(1040px,96vw)}.mbox.big .wide{width:auto;max-height:none;overflow:visible}
 .mbox.big .row.end{position:sticky;bottom:-20px;background:#fff;padding:10px 0 4px;margin-bottom:-4px;border-top:1px solid var(--line)}
+/* header menu, front-page doors, dashboards */
+.mast .mi{row-gap:6px}.mast .crumb{flex-basis:100%;order:3;font-size:.95rem}.navwide{display:flex;gap:14px;align-items:center}.navwide a[aria-current]{color:#fff;font-weight:700;text-decoration:none}
+.navmenu{display:none;position:relative}.navmenu summary{list-style:none;cursor:pointer;color:#fff;border:1px solid #3a4754;border-radius:8px;padding:5px 12px}.navmenu summary::-webkit-details-marker{display:none}
+.navmenu .mlinks{position:absolute;right:0;top:calc(100% + 6px);background:#121a22;border:1px solid #3a4754;border-radius:10px;padding:8px;display:flex;flex-direction:column;min-width:220px;z-index:40}.navmenu .mlinks a,.navmenu .mlinks .link{padding:10px 12px;color:#fff;text-align:left;text-decoration:none;font-size:1.05rem}.navmenu .who{padding:6px 12px}
+@media (max-width:760px){.navwide{display:none}.navmenu{display:block}.mast .mi{padding:10px 14px}.wrap{padding:16px 12px 60px}.card{padding:14px}h1{font-size:1.55rem}.hero h1{font-size:1.7rem}}
+.doors{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:6px 0 22px}.door{display:flex;flex-direction:column;gap:6px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;color:inherit;text-decoration:none}.door:hover{border-color:var(--accent)}.door b{font:800 1.15rem Archivo,system-ui}.door .btn{margin-top:auto;align-self:flex-start}
+.rolepick{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.biglist{list-style:none;margin:0 0 12px;padding:0}.biglist li{border-bottom:1px solid var(--line)}.biglist a,.biglist li>div{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:12px 4px;color:inherit;text-decoration:none}.biglist a:hover{background:var(--soft)}.biglist b{flex:1 1 60%}.biglist .muted{flex-basis:100%;order:3;font-size:.92rem}.biglist .go{color:var(--accent);font-weight:700}.biglist .go::after{content:' ›'}
+.jcat.wait{opacity:.85}.jcat.wait b{color:var(--muted)}
+.back{margin:0 0 8px}.back a{text-decoration:none;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}.tile{display:flex;flex-direction:column;gap:4px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;color:inherit;text-decoration:none;min-height:96px}.tile:hover{border-color:var(--accent)}.tile b{font:800 1.1rem Archivo,system-ui}.tile b::after{content:' ›';color:var(--accent)}.tile.hot{border-color:var(--accent);box-shadow:inset 4px 0 0 var(--accent)}
+@media (max-width:560px){.tiles{grid-template-columns:1fr}.tile{min-height:0}}
+/* host tabs become a menu on phones */
+.tabsel{display:none}@media (max-width:760px){.tabs{display:none}.tabsel{display:flex;gap:8px;align-items:center;margin:0 0 14px;font-weight:700}.tabsel select{font-size:1.05rem;padding:10px}}
+.steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.steps li{display:flex;gap:10px;align-items:flex-start;background:var(--soft);border-radius:10px;padding:10px}.steps .n{flex:none;width:28px;height:28px;border-radius:50%;background:#fff;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:800}.steps li.done .n{background:var(--good);border-color:var(--good);color:#fff}
+.acard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0}.acard .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.acard .chip{display:inline-flex;gap:6px;align-items:center;padding:4px 6px 4px 12px}.acard .chip .x{border:0;background:none;font-size:1.1rem;cursor:pointer;color:var(--muted)}.acard .mini{display:flex;gap:6px;align-items:center;font-size:.9rem}.acard .mini input[type=date]{width:auto}
+.row.wrap{flex-wrap:wrap}.mvrow{display:flex;flex-direction:column;gap:4px;border-bottom:1px solid var(--soft);padding:8px 0}
+details.card>summary{cursor:pointer;list-style:none}details.card>summary::-webkit-details-marker{display:none}h2.inline{display:inline}details.card>summary h2::after{content:' ▾';color:var(--muted)}
+/* the entry steps */
+.wsteps{list-style:none;display:flex;gap:6px;padding:0;margin:0 0 16px}.wsteps li{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.85rem;color:var(--muted)}.wsteps li span{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:800;background:#fff}.wsteps li.on{color:var(--ink);font-weight:700}.wsteps li.on span{border-color:var(--accent);background:var(--accent);color:#fff}.wsteps li.past span{border-color:var(--good);color:var(--good)}
+.whobar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--soft);border-radius:10px;padding:8px 12px;margin:0 0 12px}.whobar b{font-size:1.1rem}.whobar select{width:auto}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:8px 0 16px}.person{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;cursor:pointer}.person:hover{border-color:var(--accent)}.pfind{margin:4px 0}
+.newstu{border-top:1px solid var(--line);padding-top:10px}
+.drop.big{padding:26px 14px}.bigpick{cursor:pointer;display:inline-block}.bigpick .btn{font-size:1.1rem;padding:12px 22px}@media (hover:none){.dragtxt{display:none}}
+.wopts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.linkform{display:grid;grid-template-columns:2fr 1fr auto;gap:8px;margin:0 0 12px}@media (max-width:640px){.linkform{grid-template-columns:1fr}}
+.minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:8px 0}.mini-th{position:relative;display:flex;flex-direction:column;gap:2px;font-size:.8rem}.mini-th .th{height:80px}.mini-th .x{position:absolute;top:4px;right:4px;background:#fff;border:1px solid var(--line);border-radius:50%;width:26px;height:26px;cursor:pointer}
+.wnav{display:flex;justify-content:space-between;gap:10px;margin-top:18px;border-top:1px solid var(--line);padding-top:12px;position:sticky;bottom:0;background:#fff;padding-bottom:6px}
+.scards .scard{flex-direction:row;align-items:flex-start;gap:10px}.scard .lthumb{flex:0 0 110px}.scard .sbody{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}.scard.err{border-color:var(--bad)}.scards{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}@media (max-width:560px){.scards{grid-template-columns:1fr}.scard .lthumb{flex-basis:88px}}
+.portsec{border-top:1px solid var(--line);margin-top:14px;padding-top:6px}.ptogs{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:6px;margin:6px 0}.ptog{position:relative;border:2px solid var(--line);border-radius:8px;background:#fff;padding:3px;cursor:pointer}.ptog .th{height:64px}.ptog .tl{display:none}.ptog.on{border-color:var(--accent)}.ptog .badge{position:absolute;top:4px;left:4px;background:var(--accent);color:#fff;border-radius:50%;width:24px;height:24px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.review{list-style:none;padding:0;margin:0 0 12px}.review li{display:flex;flex-direction:column;border-bottom:1px solid var(--soft);padding:8px 0}
+#toasts{bottom:calc(16px + env(safe-area-inset-bottom))}@media (max-width:760px){#toasts{bottom:auto;top:10px}}
+.scards .scard{padding-right:34px}@media (max-width:760px){#toasts{top:60px}}
+@media (max-width:760px){.card>.row>h2.grow{flex-basis:100%}}
 
 </style>
 </head>
@@ -1000,10 +1033,13 @@ const ACT = {}, CHG = {}, FORM = {};
 function route() { const h = (location.hash || '#/').replace(/^#\/?/, ''); return h.split('/').filter(Boolean).map(decodeURIComponent); }
 function go(path) { if (location.hash !== '#/' + path) location.hash = '#/' + path; else render(); }
 
+const NAV = [['manage', 'Manage'], ['schools', 'My school'], ['judging', 'Judging'], ['library', 'Library']];
 function mast(sub) {
-  const me = S.me;
-  return `<header class="mast"><div class="mi"><a class="brand" href="#/">${esc(S.site)}</a>${sub ? `<span class="crumb">${sub}</span>` : ''}
-    <nav>${me ? `<a href="#/library">Library</a> <span class="who">${esc(me.email)}</span><button class="link" data-act="signOut">Sign out</button>` : `<a href="#/signin">Sign in</a>`}</nav></div></header>`;
+  const me = S.me, cur = route()[0], links = NAV.map(([k, l]) => `<a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${l}</a>`).join('');
+  return `<header class="mast"><div class="mi"><a class="brand" href="#/">${esc(S.site)}</a>
+    <nav>${me ? `<span class="navwide">${links}<button class="link" data-act="signOut">Sign out</button></span>
+      <details class="navmenu"><summary aria-label="Menu">Menu</summary><div class="mlinks">${links}<span class="who">${esc(me.email)}</span><button class="link" data-act="signOut">Sign out</button></div></details>` : `<a href="#/signin">Sign in</a>`}</nav>
+    ${sub ? `<span class="crumb">${sub}</span>` : ''}</div></header>`;
 }
 const INP = {};
 const page = (sub, body) => mast(sub) + `<main class="wrap">${body}</main>`;
@@ -1022,16 +1058,19 @@ async function render() {
   let html;
   try {
     if (!r.length) html = await homeView();
-    else if (r[0] === 'signin') html = signinView();
+    else if (r[0] === 'signin') html = signinView(ROLES[r[1]] ? ROLES[r[1]].next : '', r[1]);
+    else if (r[0] === 'manage') html = S.me ? manageView() : signinView('manage', 'manager');
+    else if (r[0] === 'schools') html = S.me ? await schoolsView() : signinView('schools', 'school');
+    else if (r[0] === 'judging') html = S.me ? await judgingView() : signinView('judging', 'judge');
     else if (r[0] === 'newpw') html = S.me ? newPasswordView() : signinView();
     else if (r[0] === 'new') html = S.me ? newContestView() : signinView('new');
     else if (r[0] === 'library') html = S.me ? await libraryView() : signinView('library');
-    else if (r[0] === 'c' && r[2] === 'judge' && r[3]) html = S.me ? await judgeCatView(r[1], r[3]) : signinView('c/' + r[1] + '/judge/' + r[3]);
-    else if (r[0] === 'c' && r[2] === 'judge') html = S.me ? await judgeHomeView(r[1]) : signinView('c/' + r[1] + '/judge');
+    else if (r[0] === 'c' && r[2] === 'judge' && r[3]) html = S.me ? await judgeCatView(r[1], r[3]) : signinView('c/' + r[1] + '/judge/' + r[3], 'judge');
+    else if (r[0] === 'c' && r[2] === 'judge') html = S.me ? await judgeHomeView(r[1]) : signinView('c/' + r[1] + '/judge', 'judge');
     else if (r[0] === 'c' && r[2] === 'results') html = await resultsView(r[1]);
-    else if (r[0] === 'c' && r[2] === 'school') html = S.me ? await adviserView(r[1]) : signinView('c/' + r[1] + '/school');
+    else if (r[0] === 'c' && r[2] === 'school') html = S.me ? await adviserView(r[1], r[3] || '') : signinView('c/' + r.slice(1).join('/'), 'school');
     else if (r[0] === 'c') html = await contestView(r[1]);
-    else if (r[0] === 'host') html = S.me ? await hostView(r[1]) : signinView('host/' + r[1]);
+    else if (r[0] === 'host') html = S.me ? await hostView(r[1]) : signinView('host/' + r[1], 'manager');
     else html = page('', '<p>That page was not found. <a href="#/">Go to the front page.</a></p>');
   } catch (e) { html = page('', `<div class="card warn"><p>${esc(e.message)}</p><p><a href="#/">Front page</a></p></div>`); }
   if (tok !== renderTok) return;
@@ -1049,21 +1088,43 @@ function setupView() {
     <li>Redeploy: <b>Deployments</b>, the newest one, <b>⋯ › Redeploy</b>.</li></ol>
     <p class="muted">Then refresh this page.</p></section>`);
 }
+const ROLES = {
+  manager: { next: 'manage', title: 'Contest manager sign-in', who: 'Contest managers', what: 'Set up contests, invite schools and judges, release entries to judges and post results.' },
+  school: { next: 'schools', title: 'School sign-in', who: 'Schools', what: 'Register, enter students\' work, pay invoices and see results and judges\' comments.' },
+  judge: { next: 'judging', title: 'Judge sign-in', who: 'Judges', what: 'Sign up to judge and judge the contests you\'re given, on any device.' }
+};
+const statusWord = s => ({ registration: 'Registration open', window: 'Contest window open', over: 'Finished', closed: 'Registration closed' }[s] || '');
+const ccard = (c, href) => `<a class="ccard" href="${href || '#/c/' + esc(c.slug)}"><b>${esc(c.name)}</b><span>${esc(c.host || '')}</span><span class="muted">Contest window ${esc(L.niceDate(c.dates.windowStart))} to ${esc(L.niceDate(c.dates.windowEnd))}</span><span class="tag ${c.status}">${statusWord(c.status)}</span></a>`;
 async function homeView() {
-  const list = await Api.call('contests'), me = S.me;
-  const card = c => `<a class="ccard" href="#/c/${esc(c.slug)}"><b>${esc(c.name)}</b><span>${esc(c.host || '')}</span><span class="muted">Contest window ${esc(L.niceDate(c.dates.windowStart))} to ${esc(L.niceDate(c.dates.windowEnd))}</span><span class="tag ${c.status}">${{ registration: 'Registration open', window: 'Contest window open', over: 'Finished', closed: 'Registration closed' }[c.status]}</span></a>`;
-  const mine = me ? `<section class="card"><h2>Your contests</h2>
-      ${me.hosting.length ? `<h3>Hosting</h3><ul class="plain">${me.hosting.map(c => `<li><a href="#/host/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul>` : ''}
-      ${me.entered.length ? `<h3>Your school is entered in</h3><ul class="plain">${me.entered.map(c => `<li><a href="#/c/${esc(c.slug)}/school">${esc(c.name)}</a></li>`).join('')}</ul>` : ''}
-      <p><a class="btn" href="#/new">Host a new contest</a> <a class="btn" href="#/library">Your library</a></p></section>` : '';
-  const groups = Object.entries(T.ORGS).filter(([k]) => k !== 'meet').map(([, n]) => n);
-  return page('', `<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, write, upload, judge and post results in one place. Students taking a timed contest: <a href="#/go">enter your join code</a>.</p></section>
-    ${mine}
-    <section><h2>Open contests</h2>${list.length ? `<div class="cgrid">${list.map(card).join('')}</div>` : '<p class="muted">No contests are listed yet.</p>'}</section>
+  const list = await Api.call('contests'), me = S.me, groups = Object.entries(T.ORGS).filter(([k]) => k !== 'meet').map(([, n]) => n);
+  const n = k => me ? (me[k] || []).length : 0;
+  const door = (role, href, btn, count) => `<a class="door" href="${href}"><b>${ROLES[role].who}</b><span>${ROLES[role].what}</span>${count ? `<span class="muted">${count}</span>` : ''}<span class="btn${role === 'manager' ? ' primary' : ''}">${btn}</span></a>`;
+  const doors = me
+    ? door('manager', '#/manage', 'Manage contests', n('hosting') ? plural(n('hosting'), 'contest') + ' you manage' : '') + door('school', '#/schools', 'Your school', n('entered') ? 'Entered in ' + plural(n('entered'), 'contest') : '') + door('judge', '#/judging', 'Judging', n('judging') ? 'Judging ' + plural(n('judging'), 'contest') : '')
+    : door('manager', '#/signin/manager', 'Manager sign-in') + door('school', '#/signin/school', 'School sign-in') + door('judge', '#/signin/judge', 'Judge sign-in');
+  return page('', `<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, enter, judge and post results in one place.${me ? ` Signed in as ${esc(me.email)}.` : ''}</p></section>
+    <div class="doors">${doors}<a class="door" href="#/go"><b>Students</b><span>Taking a timed contest? Type the join code your adviser gives you.</span><span class="btn">Enter a join code</span></a></div>
+    <section><h2>Open contests</h2>${list.length ? `<div class="cgrid">${list.map(c => ccard(c)).join('')}</div>` : '<p class="muted">No contests are listed yet.</p>'}</section>
     <section class="card"><h2>Run your contest here</h2><p>Ready-made formats for ${esc(groups.slice(0, -1).join(', '))} and ${esc(groups[groups.length - 1])}, plus virtual meets: ${TPL().filter(t => t.key !== 'blank').length} contests in all, with their categories and entry rules filled in.</p>
-      <p>${me ? '<a class="btn" href="#/new">See the formats</a>' : '<a href="#/signin">Sign in</a> to host one. Meet Manager accounts work here too.'}</p></section>`);
+      <p><a class="btn" href="${me ? '#/new' : '#/signin/manager'}">${me ? 'See the formats' : 'Sign in to host one'}</a></p></section>`);
 }
-
+/* Contest managers: every contest you run, and a way to start one. */
+function manageView() {
+  const me = S.me, list = me.hosting || [];
+  return page('Manage contests', `<section class="card"><h1>Contests you manage</h1>
+    ${list.length ? `<ul class="biglist">${list.map(c => `<li><a href="#/host/${esc(c.slug)}"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : ''}<span class="go">Open</span></a></li>`).join('')}</ul>` : '<p class="muted">You aren\'t managing a contest yet.</p>'}
+    <p><a class="btn primary" href="#/new">Host a new contest</a> <a class="btn" href="#/new">Try a test meet</a></p>
+    ${me.admin ? '<p class="muted small">You\'re a site manager, so every contest on the site is listed.</p>' : '<p class="muted small">A co-host? Ask the contest\'s manager to add your email under Setup › Co-hosts.</p>'}</section>`);
+}
+/* Schools: contests your school is in, and ones taking registrations. */
+async function schoolsView() {
+  const me = S.me, list = await Api.call('contests'), mine = me.entered || [], ids = new Set(mine.map(c => c.id));
+  const openReg = list.filter(c => !ids.has(c.id) && L.regOpen(c, Api.now()));
+  return page('Your school', `<section class="card"><h1>Your school</h1>
+    ${mine.length ? `<h2>Entered</h2><ul class="biglist">${mine.map(c => `<li><a href="#/c/${esc(c.slug)}/school"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : ''}<span class="go">Open</span></a></li>`).join('')}</ul>` : '<p class="muted">Your school isn\'t entered in a contest yet.</p>'}
+    <p><a class="btn" href="#/library">Your library</a> <span class="muted small">Keep students' photos, designs and publications here all year.</span></p></section>
+    ${openReg.length ? `<section><h2>Taking registrations</h2><div class="cgrid">${openReg.map(c => ccard(c, '#/c/' + esc(c.slug) + '/school')).join('')}</div></section>` : ''}`);
+}
 async function contestView(slug) {
   const c = S.data.pub = await Api.call('contest', { c: slug });
   const d = c.dates, byArea = a => c.cats.filter(x => x.area === a);
@@ -1093,10 +1154,11 @@ function catFacts(x, c) {
   return f;
 }
 
-function signinView(next) {
-  const mode = S.ui.signMode || 'in';
-  return page('Sign in', `<section class="card narrow"><h1>${mode === 'up' ? 'Create an account' : 'Sign in'}</h1>
-    <p class="muted">Advisers, hosts and judges sign in. Students don't need accounts; they join timed contests with a code. Meet Manager accounts work here too.</p>
+function signinView(next, role) {
+  const mode = S.ui.signMode || 'in', R0 = ROLES[role];
+  const pick = R0 ? '' : `<div class="rolepick">${Object.entries(ROLES).map(([k, x]) => `<a class="btn" href="#/signin/${k}">${x.who}</a>`).join('')}</div>`;
+  return page('Sign in', `<section class="card narrow"><h1>${mode === 'up' ? 'Create an account' + (R0 ? ': ' + R0.who.toLowerCase() : '') : R0 ? R0.title : 'Sign in'}</h1>
+    <p class="muted">${R0 ? esc(R0.what) + ' ' : ''}One account works for managing, schools and judging. Meet Manager accounts work here too. Students don't need accounts.</p>${mode === 'in' && !R0 ? '<p class="small muted">Signing in as a contest manager, a school or a judge? Pick one to land in the right place:</p>' + pick : ''}
     <form data-form="${mode === 'up' ? 'signUp' : 'signIn'}" data-next="${esc(next || '')}">
       ${mode === 'up' ? field('Your name', inp('name', '', 'required autocomplete="name"')) : ''}
       ${field('Email', inp('email', '', 'type="email" required autocomplete="email"'))}
@@ -1164,7 +1226,7 @@ document.addEventListener('submit', async e => {
   finally { if (b && document.contains(b)) b.disabled = false; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) ACT.askNo(); });
-window.addEventListener('hashchange', () => { S.ui.page = null; S.data.jc = null; render(); });
+window.addEventListener('hashchange', () => { S.ui.page = null; S.data.jc = null; S.ui.reload = true; render(); });
 
 /* ----- public results with a gallery of winning photos and designs ----- */
 async function resultsView(slug) {
@@ -1185,11 +1247,13 @@ async function hostView(slug) {
   if (!S.data.host || S.data.hostSlug !== slug || S.ui.reload) { S.data.host = await Api.call('hostLoad', { c: slug }); S.data.hostSlug = slug; S.ui.reload = false; S.ui.draft = null; }
   const H = S.data.host, t = S.ui.htab || 'setup';
   const body = await { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries, judges: hostJudges, results: hostResults, messages: hostMessages }[t](H);
-  const testBar = H.rec.test ? `<div class="status closed testbar">This is a test meet; only you can see it. Try it as a school on <a href="#/c/${esc(H.rec.slug)}/school">your test school's page</a>, or as a judge on <a href="#/c/${esc(H.rec.slug)}/judge">the judging page</a>. <button class="link bad" data-act="delTest">Delete this test meet</button></div>` : '';
+  const testBar = H.rec.test ? `<div class="status closed testbar">This is a test meet; only you can see it. Try it as a school on <a href="#/c/${esc(H.rec.slug)}/school">your test school's page</a>, or as a judge on <a href="#/c/${esc(H.rec.slug)}/judge">the judging page</a>. Judges, you included, see no entries until you release them on the Judges tab. <button class="link bad" data-act="delTest">Delete this test meet</button></div>` : '';
   return page(`<a href="#/c/${esc(H.rec.slug)}">${esc(H.config.name)}</a> · Host`, `
-    ${testBar}<nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>${body}`);
+    ${testBar}<nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>
+    <label class="tabsel"><span>Section</span><select data-chg="htabSel" aria-label="Section">${HTABS.map(([k, l]) => opt(k, l, t)).join('')}</select></label>${body}`);
 }
 ACT.htab = el => { S.ui.htab = el.dataset.k; S.ui.draft = null; S.ui.jreload = true; render(); };
+CHG.htabSel = el => ACT.htab({ dataset: { k: el.value } });
 const draftCfg = () => (S.ui.draft = S.ui.draft || clone(S.data.host.config));
 
 function hostSetup(H) {
@@ -1359,41 +1423,88 @@ async function hostJudges(H) {
   const G = S.data.hj = S.data.hj && !S.ui.jreload ? S.data.hj : await Api.call('judgingLoad', { c: H.rec.id }); S.ui.jreload = false;
   const J = G.J, link = `${location.origin}/#/c/${H.rec.slug}/judge`, two = L.twoRounds(G.method), byId = Object.fromEntries(G.judges.map(j => [j.id, j]));
   const school = id => (G.schools.find(s => s.id === id) || {}).school || '';
-  const jrow = j => `<tr><td><b>${esc(j.name)}</b><br><span class="muted">${esc(j.email)}${j.phone ? ' · ' + esc(j.phone) : ''}</span>${j.bio ? `<br><span class="small">${esc(j.bio)}</span>` : ''}</td>
+  const approved = G.judges.filter(j => j.status === 'approved'), pending = G.judges.length - approved.length;
+  const work = G.cats.filter(c => c.entries || c.judges.length), assigned = work.filter(c => c.judges.length), released = assigned.filter(c => c.toJudges), waiting = assigned.filter(c => !c.toJudges);
+  const subs = assigned.flatMap(c => c.judges.map(id => c.sub[id] || {})), turned = subs.filter(x => x.submitted).length;
+  const myCats = id => G.cats.filter(c => c.judges.includes(id) || c.tiebreak.includes(id));
+  const step = (n, done, title, line) => `<li class="${done ? 'done' : ''}"><span class="n">${done ? '✓' : n}</span><div><b>${title}</b><br><span class="muted">${line}</span></div></li>`;
+  const steps = `<section class="card"><h2>Judging</h2><ol class="steps">
+    ${step(1, approved.length > 0, 'Judges sign up', `${plural(approved.length, 'judge')} approved${pending ? `, <b>${pending} waiting for you</b>` : ''}`)}
+    ${step(2, work.length > 0 && assigned.length === work.length, 'Assign contests', `${assigned.length} of ${plural(work.length, 'contest')} with entries have judges`)}
+    ${step(3, assigned.length > 0 && !waiting.length, 'Release entries to judges', assigned.length ? `${released.length} of ${assigned.length} assigned released. Judges see nothing until you release.` : 'Assign judges first.')}
+    ${step(4, subs.length > 0 && turned === subs.length, 'Judges turn in', subs.length ? `${turned} of ${subs.length} turned in` : '—')}</ol></section>`;
+  const jrow = j => { const mine = myCats(j.id), open = mine.filter(c => !c.final && !(c.sub[j.id] || {}).submitted);
+    return `<tr><td><b>${esc(j.name)}</b><br><span class="muted">${esc(j.email)}${j.phone ? ' · ' + esc(j.phone) : ''}</span>${j.bio ? `<br><span class="small">${esc(j.bio)}</span>` : ''}</td>
     <td>${(j.affil || []).map(school).filter(Boolean).map(esc).join(', ') || '<span class="muted">None</span>'}${j.affilText ? `<br><span class="muted">${esc(j.affilText)}</span>` : ''}
       <details><summary class="link">Edit ties</summary><div class="checks">${G.schools.map(s => `<label class="check"><input type="checkbox" data-chg="jAffil" data-id="${j.id}" value="${s.id}"${(j.affil || []).includes(s.id) ? ' checked' : ''}> ${esc(s.school)}</label>`).join('')}</div></details></td>
-    <td>${(j.areas || []).length ? j.areas.map(a => esc(L.AREAS[a])).join(', ') : 'Anything'}</td><td>${j.load}</td>
+    <td>${(j.areas || []).length ? j.areas.map(a => esc(L.AREAS[a])).join(', ') : 'Anything'}</td><td>${mine.length ? plural(mine.length, 'contest') + `<br><span class="muted">${j.load} entries</span>` : '<span class="muted">None</span>'}</td>
     <td>${j.signed ? `<button class="link" data-act="openProof" data-path="${esc(j.signed.path)}">Signed</button>` : J.agreement.length ? '<span class="muted">Not yet</span>' : '—'}</td>
-    <td>${j.status === 'approved' ? '<span class="ok">Approved</span>' : `<button class="btn small primary" data-act="jApprove" data-id="${j.id}">Approve</button>`} <button class="link bad" data-act="jRemove" data-id="${j.id}">Remove</button></td></tr>`;
-  const approved = G.judges.filter(j => j.status === 'approved');
-  const crow = c => {
-    const chips = c.judges.map(id => byId[id] ? `<span class="chip">${esc(byId[id].name)}${c.sub[id] ? ` <span class="muted">${c.sub[id].done}/${c.sub[id].of}</span>${c.sub[id].submitted ? ' <b class="ok">✓</b>' : ''}` : ''}<button class="x" data-act="jUnassign" data-cat="${c.id}" data-id="${id}" aria-label="Take ${esc(byId[id].name)} off ${esc(c.name)}">×</button></span>` : '').join('');
-    const tb = c.tiebreak.map(id => byId[id] ? `<span class="chip tb">${esc(byId[id].name)} (tiebreak)<button class="x" data-act="jUntie" data-cat="${c.id}" data-id="${id}" aria-label="Remove tiebreaker">×</button></span>` : '').join('');
+    <td>${j.status === 'approved' ? '<span class="ok">Approved</span>' : `<button class="btn small primary" data-act="jApprove" data-id="${j.id}">Approve</button>`}
+      ${open.length ? `<br><button class="link" data-act="jMove" data-id="${j.id}">Reassign their work</button>` : ''}<br><button class="link bad" data-act="jRemove" data-id="${j.id}">Remove</button></td></tr>`; };
+  const acard = c => {
+    const chip = (id, tb) => { const j = byId[id]; if (!j) return ''; const x = c.sub[id] || {};
+      return `<span class="chip${tb ? ' tb' : ''}">${esc(j.name)}${tb ? ' (tiebreak)' : ''} <span class="muted">${x.of != null ? `${x.done}/${x.of}` : ''}</span>${x.submitted ? ' <b class="ok">✓</b>' : ''}${!c.final && !x.submitted ? `<button class="link small" data-act="jMove" data-id="${id}" data-cat="${c.id}">Reassign</button>` : ''}<button class="x" data-act="${tb ? 'jUntie' : 'jUnassign'}" data-cat="${c.id}" data-id="${id}" aria-label="Take ${esc(j.name)} off ${esc(c.name)}">×</button></span>`; };
+    const free = approved.filter(j => !c.judges.includes(j.id) && !c.tiebreak.includes(j.id));
     const reopen = Object.entries(c.sub).filter(([, x]) => x.submitted).map(([id]) => `<button class="link" data-act="jReopen" data-cat="${c.id}" data-id="${id}">Reopen for ${esc((byId[id] || {}).name || 'judge')}</button>`).join(' ');
     const files = Object.entries(c.sub).flatMap(([id, x]) => (x.files || []).map(f => `<button class="link" data-act="openProof" data-path="${esc(f.path)}">${esc((byId[id] || {}).name || '')}: ${esc(f.name)}</button>`)).join(' ');
-    return `<tr><td><b>${esc(c.name)}</b><br><span class="muted">${plural(c.entries, 'entry', 'entries')}${c.held ? `, ${c.held} held for payment` : ''}${c.round > 1 ? ' · finals' : ''}${c.final ? ' · final' : ''}</span></td>
-      <td>${inp('need', c.need, `type="number" min="1" max="9" class="num" data-chg="jNeed" data-cat="${c.id}" aria-label="Judges per entry for ${esc(c.name)}"`)}</td><td>${c.entries ? (c.uncovered ? `<span class="bad">${c.uncovered} need${c.uncovered === 1 ? 's' : ''} a judge</span>` : '<span class="ok">Covered</span>') : '—'}</td>
-      <td>${chips}${tb}<div class="row tight"><select data-chg="jAssign" data-cat="${c.id}" aria-label="Add a judge to ${esc(c.name)}">${opt('', 'Add a judge…', '')}${approved.filter(j => !c.judges.includes(j.id) && !c.tiebreak.includes(j.id)).map(j => opt(j.id, j.name + ((j.areas || []).length && !j.areas.includes(c.area) ? ' (other area)' : ''), '')).join('')}</select>
-        ${two ? `<select data-chg="jTie" data-cat="${c.id}" aria-label="Add a tiebreaker">${opt('', 'Add a tiebreaker…', '')}${approved.filter(j => !c.judges.includes(j.id) && !c.tiebreak.includes(j.id)).map(j => opt(j.id, j.name, '')).join('')}</select>` : ''}</div>${reopen ? `<div>${reopen}</div>` : ''}${files ? `<div class="small">Uploads: ${files}</div>` : ''}</td>
-      <td>${inp('cdl', c.deadline, `type="date" data-chg="jCatDl" data-cat="${c.id}" aria-label="Deadline for ${esc(c.name)}"`)}</td></tr>`;
+    const rel = !c.judges.length ? '<span class="tag">No judges yet</span>' : c.toJudges ? `<span class="tag window">Released to judges</span> <button class="link small" data-act="jRelease" data-cat="${c.id}" data-on="0">Pull back</button>` : `<span class="tag">Not released</span> <button class="btn small primary" data-act="jRelease" data-cat="${c.id}" data-on="1">Release to judges</button>`;
+    return `<div class="acard"><div class="row"><div class="grow"><b>${esc(c.name)}</b><br><span class="muted">${plural(c.entries, 'entry', 'entries')}${c.held ? `, ${c.held} held for payment` : ''}${c.round > 1 ? ' · finals' : ''}${c.final ? ' · final' : ''} · ${c.entries ? (c.uncovered ? `<span class="bad">${c.uncovered} need${c.uncovered === 1 ? 's' : ''} a judge</span>` : '<span class="ok">every entry covered</span>') : 'no entries yet'}</span></div><div>${rel}</div></div>
+      <div class="chips">${c.judges.map(id => chip(id)).join('')}${c.tiebreak.map(id => chip(id, true)).join('')}</div>
+      <div class="row tight wrap">${free.length ? `<select data-chg="jAssign" data-cat="${c.id}" aria-label="Add a judge to ${esc(c.name)}">${opt('', 'Add a judge…', '')}${free.map(j => opt(j.id, j.name + ((j.areas || []).length && !j.areas.includes(c.area) ? ' (other area)' : ''), '')).join('')}</select>` : ''}
+        ${two && free.length ? `<select data-chg="jTie" data-cat="${c.id}" aria-label="Add a tiebreaker">${opt('', 'Add a tiebreaker…', '')}${free.map(j => opt(j.id, j.name, '')).join('')}</select>` : ''}
+        <label class="mini">Judges per entry ${inp('need', c.need, `type="number" min="1" max="9" class="num" data-chg="jNeed" data-cat="${c.id}" aria-label="Judges per entry for ${esc(c.name)}"`)}</label>
+        <label class="mini">Due ${inp('cdl', c.deadline, `type="date" data-chg="jCatDl" data-cat="${c.id}" aria-label="Deadline for ${esc(c.name)}"`)}</label></div>
+      ${reopen ? `<div class="small">${reopen}</div>` : ''}${files ? `<div class="small">Uploads: ${files}</div>` : ''}</div>`;
   };
-  return `<section class="card"><h2>Judges</h2>
-    <p>Send judges this link to sign up: <code>${esc(link)}</code> <button class="btn small" data-act="copyLink" data-k="${esc(link)}">Copy</button></p>
+  return steps + `<section class="card"><h2>${plural(G.judges.length, 'judge')}</h2>
+    <p>Send judges this sign-up link: <code>${esc(link)}</code> <button class="btn small" data-act="copyLink" data-k="${esc(link)}">Copy</button></p>
+    <div class="scroll"><table class="grid"><thead><tr><th>Judge</th><th>Ties to schools</th><th>Can judge</th><th>Assigned</th><th>Agreement</th><th></th></tr></thead><tbody>${G.judges.map(jrow).join('') || '<tr><td colspan="6" class="muted">No judges yet. Share the sign-up link or add one below.</td></tr>'}</tbody></table></div>
+    <form class="row" data-form="jAdd">${inp('email', '', 'type="email" placeholder="Judge\'s email" required aria-label="Judge email"')}${inp('name', '', 'placeholder="Name" aria-label="Judge name"')}<button class="btn">Add judge</button></form></section>
+    <section class="card"><div class="row"><h2 class="grow">Assign and release</h2><button class="btn" data-act="jAuto">Assign judges automatically</button>${waiting.length ? `<button class="btn primary" data-act="jReleaseAll">Release ${plural(waiting.length, 'contest')} to judges</button>` : ''}</div>
+    <p class="muted">Assigning decides who judges what; judges can't see any entries until you release them. Judges never see entries from schools they're tied to. ${two ? 'A tiebreaker sees only the entries the first judges split on. ' : ''}If a judge doesn't follow through, use Reassign to hand their contests to someone else.</p>
+    ${work.length ? work.map(acard).join('') : '<p class="muted">No entries yet.</p>'}</section>
+    <details class="card" id="jset"${S.ui.jsetOpen || !(J.agreement.length || J.deadline) ? ' open' : ''}><summary><h2 class="inline">Judging settings and agreement</h2></summary>
     <form data-form="jSettings"><div class="grid3">${field('Judging due', inp('deadline', J.deadline, 'type="date"'))}${field('Signed agreement due', inp('agreementDue', J.agreementDue, 'type="date"'))}
-      ${field('Judges\' comments go to schools', `<select name="feedback">${opt('with-results', 'With the results', J.feedback)}${opt('never', 'Never (hosts only)', J.feedback)}</select>`)}</div>
+      ${field('Judges\' comments go to schools', `<select name="feedback">${opt('with-results', 'With the results', J.feedback)}${opt('never', 'Never (managers only)', J.feedback)}</select>`)}</div>
       <label class="check"><input type="checkbox" name="autoApprove"${J.autoApprove ? ' checked' : ''}> Approve judges as soon as they sign up</label>
       ${field('Comment library', `<textarea name="library" rows="5" placeholder="One comment per line">${esc((J.library || []).join('\n'))}</textarea>`, 'Judges click or drag these onto an entry or a photo.')}
       <button class="btn primary">Save judging settings</button></form>
     <h3>Judge agreement</h3><p class="muted">Upload the agreement or contract judges must sign. They download it, sign it and upload it back.</p>
     <ul class="plain">${J.agreement.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a> <button class="link bad" data-act="agrDel" data-path="${esc(f.path)}">Remove</button></li>`).join('') || '<li class="muted">None yet</li>'}</ul>
-    <label class="btn file">Upload agreement<input type="file" accept="application/pdf,image/*,.doc,.docx" data-chg="agrFile" hidden></label></section>
-    <section class="card"><h2>${plural(G.judges.length, 'judge')}</h2>
-    <div class="scroll"><table class="grid"><thead><tr><th>Judge</th><th>Ties to schools</th><th>Can judge</th><th>Entries</th><th>Agreement</th><th></th></tr></thead><tbody>${G.judges.map(jrow).join('') || '<tr><td colspan="6" class="muted">No judges yet. Share the sign-up link or add one below.</td></tr>'}</tbody></table></div>
-    <form class="row" data-form="jAdd">${inp('email', '', 'type="email" placeholder="Judge\'s email" required aria-label="Judge email"')}${inp('name', '', 'placeholder="Name" aria-label="Judge name"')}<button class="btn">Add judge</button></form></section>
-    <section class="card"><div class="row"><h2 class="grow">Assignments</h2><button class="btn primary" data-act="jAuto">Assign judges automatically</button></div>
-    <p class="muted">Judges never see entries from schools they're tied to. ${two ? 'A tiebreaker sees only the entries the first judges split on.' : ''} Assigning automatically fills each contest until every entry has enough judges, spreading the work evenly.</p>
-    <div class="scroll"><table class="grid"><thead><tr><th>Contest</th><th>Judges per entry</th><th>Coverage</th><th>Judges</th><th>Due</th></tr></thead><tbody>${G.cats.filter(c => c.entries || c.judges.length).map(crow).join('') || '<tr><td colspan="5" class="muted">No entries yet.</td></tr>'}</tbody></table></div></section>`;
+    <label class="btn file">Upload agreement<input type="file" accept="application/pdf,image/*,.doc,.docx" data-chg="agrFile" hidden></label></details>`;
 }
+ACT.jRelease = async el => { const on = el.dataset.on === '1', r = await Api.call('releaseToJudges', { c: S.data.host.rec.id, cats: [el.dataset.cat], on }); toast(on ? `Released. ${plural(r.judges, 'judge')} can start${r.mailed ? ' and were emailed' : ''}.` : 'Pulled back. Judges can\'t see these entries now.'); S.ui.jreload = true; render(); };
+ACT.jReleaseAll = async () => {
+  const G = S.data.hj, w = G.cats.filter(c => c.judges.length && !c.toJudges), short = w.filter(c => c.uncovered);
+  if (!(await ask(`Release ${plural(w.length, 'contest')} to judges? Their judges can see and judge the entries right away.${short.length ? ` ${plural(short.length, 'contest')} still ${short.length === 1 ? 'has' : 'have'} entries with no judge: ${short.map(c => c.name).join(', ')}.` : ''}`, 'Release'))) return;
+  const r = await Api.call('releaseToJudges', { c: S.data.host.rec.id, cats: 'all', on: true }); toast(`Released ${plural(r.changed, 'contest')} to ${plural(r.judges, 'judge')}${r.mailed ? '; they were emailed' : ''}.`); S.ui.jreload = true; render();
+};
+/* Reassign: pick who takes over each of a judge's unfinished contests. */
+ACT.jMove = el => {
+  const G = S.data.hj, from = G.judges.find(j => j.id === el.dataset.id), only = el.dataset.cat || '';
+  const cats = G.cats.filter(c => (c.judges.includes(from.id) || c.tiebreak.includes(from.id)) && !c.final && (only ? c.id === only : !(c.sub[from.id] || {}).submitted));
+  const load = {}; for (const j of G.judges) load[j.id] = j.load || 0;
+  const others = c => c.judges.filter(id => id !== from.id).length;
+  const pickFor = c => G.judges.filter(j => j.status === 'approved' && j.id !== from.id && !c.judges.includes(j.id) && !c.tiebreak.includes(j.id)).sort((a, b) => ((a.areas || []).length && !a.areas.includes(c.area)) - ((b.areas || []).length && !b.areas.includes(c.area)) || load[a.id] - load[b.id]);
+  const rows = cats.map(c => { const x = c.sub[from.id] || {}, cand = pickFor(c);
+    return `<div class="mvrow"><label class="check"><input type="checkbox" name="mv" value="${c.id}" checked> <b>${esc(c.name)}</b> <span class="muted">${x.of != null ? `${x.done} of ${x.of} decided` : ''}${x.submitted ? ', turned in' : ''}</span></label>
+      ${cand.length || others(c) ? `<select name="to_${c.id}" aria-label="New judge for ${esc(c.name)}">${cand.map(j => opt(j.id, `${j.name} (${j.load} entries now)`, cand.length ? cand[0].id : 'none')).join('')}${others(c) ? opt('none', `No one new: just take ${from.name} off (${plural(others(c), 'other judge')} already on it)`, cand.length ? cand[0].id : 'none') : ''}</select>` : '<span class="bad small">No other approved judge is free for this contest. Add one first.</span>'}</div>`; }).join('');
+  modal(`<form data-form="jMoveGo" data-from="${from.id}"><h2>Reassign ${esc(from.name)}'s work</h2>
+    <p class="muted">Pick who takes over. ${esc(from.name)} comes off these contests and stops seeing their entries.</p>${rows || '<p>Nothing left to move.</p>'}
+    <label class="check"><input type="checkbox" name="carry" checked> Give the new judge ${esc(from.name)}'s decisions as a head start, so they only finish what's left</label>
+    ${field('New due date (optional)', inp('deadline', '', 'type="date"'))}
+    <div class="row end"><button type="button" class="btn" data-act="askNo">Cancel</button><button class="btn primary"${rows ? '' : ' disabled'}>Reassign</button></div></form>`);
+  S._ask = () => {};
+};
+FORM.jMoveGo = async f => {
+  const from = () => (S.data.hj.judges.find(j => j.id === f.dataset.from) || {}).name || 'The judge';
+  const moves = $$('input[name=mv]:checked', f).map(x => ({ cat: x.value, to: (f.querySelector(`[name="to_${x.value}"]`) || {}).value })).filter(m => m.to);
+  if (!moves.length) { toast('Check at least one contest with a judge to take it.'); return; }
+  const r = await Api.call('reassignJudge', { c: S.data.host.rec.id, from: f.dataset.from, moves, carry: f.querySelector('[name=carry]').checked, deadline: f.querySelector('[name=deadline]').value });
+  closeModal();
+  const msg = r.moved.map(m => m.off ? `${from(m)} taken off ${m.name}` : `${m.name} → ${m.to}${m.carried ? ` (${m.carried} decisions carried over)` : ''}${m.blocked ? `; ${m.blocked} entries are from schools ${m.to} is tied to and need another judge` : ''}${m.released ? '' : '; not released yet'}`).join('. ');
+  toast('Reassigned: ' + msg + '.', r.moved.some(m => m.blocked) ? 'bad' : '', 10000); S.ui.jreload = true; render();
+};
 const jre = async p => { await p; S.ui.jreload = true; render(); };
 ACT.copyLink = async el => { try { await navigator.clipboard.writeText(el.dataset.k); toast('Link copied.'); } catch (e) { toast(el.dataset.k); } };
 FORM.jSettings = async (f, d) => { await Api.call('judgingSave', { c: S.data.host.rec.id, settings: { deadline: d.deadline, agreementDue: d.agreementDue, feedback: d.feedback, autoApprove: !!d.autoApprove, library: d.library } }); toast('Judging settings saved.'); S.ui.jreload = true; render(); };
@@ -1410,7 +1521,8 @@ CHG.jNeed = el => jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: el.dat
 CHG.jCatDl = el => jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: el.dataset.cat, deadline: el.value }));
 ACT.jReopen = el => jre(Api.call('reopenJudge', { c: S.data.host.rec.id, cat: el.dataset.cat, judge: el.dataset.id }));
 ACT.jAuto = async () => { const r = await Api.call('autoAssign', { c: S.data.host.rec.id }); toast(`Added ${plural(r.added, 'assignment')}.${r.short.length ? ' Still short: ' + r.short.join('; ') : ''}`, r.short.length ? 'bad' : '', 9000); S.ui.jreload = true; render(); };
-CHG.agrFile = async el => { const f = el.files[0]; if (!f) return; toast('Uploading…'); await uploadFile(f, { c: S.data.host.rec.id, kind: 'agreement' }); S.ui.jreload = true; toast('Agreement uploaded.'); render(); };
+document.addEventListener('toggle', e => { if (e.target.id === 'jset') S.ui.jsetOpen = e.target.open; }, true);
+CHG.agrFile = async el => { const f = el.files[0]; if (!f) return; S.ui.jsetOpen = true; toast('Uploading…'); await uploadFile(f, { c: S.data.host.rec.id, kind: 'agreement' }); S.ui.jreload = true; toast('Agreement uploaded.'); render(); };
 ACT.agrDel = el => jre(Api.call('judgingSave', { c: S.data.host.rec.id, settings: { removeAgreement: el.dataset.path } }));
 
 /* ----- results: combine the judges' marks, approve, release ----- */
@@ -1529,25 +1641,41 @@ ACT.certPrint = async el => {
 
 /* ===== adviser.js ===== */
 /* ---------- Advisers: register, roster, invoice, payment, run timed contests, upload entries ---------- */
-async function adviserView(slug) {
+/* The school page is a hub of big buttons; each opens its own page, so a phone never has to scroll past everything. */
+const SSECS = { enter: "Enter students' work", timed: 'Timed contests', entries: 'Entries sent in', students: 'Students and numbers', pay: 'Invoice and payment', results: 'Results', contact: 'School contact' };
+async function adviserView(slug, sec) {
   if (!S.data.adv || S.data.advSlug !== slug || S.ui.reload) { S.data.adv = await Api.call('myContest', { c: slug }); S.data.advSlug = slug; S.ui.reload = false; S.ui.roster = null; if (S.data.adv.reg && S.data.adv.contest.status === 'window') await libData(true).catch(() => {}); }
-  const A = S.data.adv, c = A.contest, reg = A.reg;
-  const hostLink = A.host ? ` · <a href="#/host/${esc(c.slug)}">Host view</a>` : '';
+  const A = S.data.adv, c = A.contest, reg = A.reg, base = `#/c/${esc(c.slug)}/school`;
+  const hostLink = A.host ? ` · <a href="#/host/${esc(c.slug)}">Manager view</a>` : '';
   if (!reg) {
     if (!L.regOpen(c, Api.now())) return page(esc(c.name), `<section class="card"><h1>${esc(c.name)}</h1><p>Registration closed on ${esc(L.niceDate(c.dates.regDeadline))}.</p></section>`);
     return page(`<a href="#/c/${esc(c.slug)}">${esc(c.name)}</a>${hostLink}`, `<form class="card" data-form="register"><h1>Register your school</h1>${schoolFields({ email: A.me.email, adviser: A.me.name }, c)}
-      <h2>Students</h2><p class="muted">Add each student to every contest they'll enter. Contestant numbers are assigned when you register. You can change entries until ${esc(L.niceDate(c.dates.regDeadline))}.</p>
+      <h2>Students</h2><p class="muted">Add each student to every contest they'll enter. Contestant numbers are assigned when you register. You can change entries until ${esc(L.niceDate(c.dates.regDeadline))}. Sending in photos or other work? You can also add students as you enter their work, once the contest window opens.</p>
       ${rosterEditor(c, [], true)}<button class="btn primary">Register</button></form>`);
   }
-  const open = c.status === 'window', locked = !L.regOpen(c, Api.now());
-  const S2 = (title, body, id) => `<section class="card" id="${id || ''}"><h2>${title}</h2>${body}</section>`;
-  return page(`<a href="#/c/${esc(c.slug)}">${esc(c.name)}</a> · ${esc(reg.school)}${hostLink}`, `
-    <div class="status ${c.status}">${{ registration: `Registration is open until ${esc(L.niceDate(c.dates.regDeadline))}.`, closed: `Registration is closed. The contest window opens ${esc(L.niceDate(c.dates.windowStart))}.`, window: `The contest window is open until ${esc(L.niceDate(c.dates.windowEnd))}.${locked ? '' : ` You can still add or drop entries until ${esc(L.niceDate(c.dates.regDeadline))}.`}`, over: 'The contest window has closed.' }[c.status]}</div>
-    ${A.results ? S2('Results', resultsPanel(A), 'results') : ''}
-    ${open || c.status === 'over' ? S2('Contest window', windowPanel(A), 'window') : ''}
-    ${S2('Students and contestant numbers', `<form data-form="saveRoster">${rosterEditor(c, reg.roster, !locked)}${locked ? '<p class="muted">Entries are locked. Email the host to make changes.</p>' : '<button class="btn primary">Save students</button>'}</form>`, 'students')}
-    ${S2('Invoice and payment', payPanel(A), 'pay')}
-    ${S2('School and billing contact', `<form data-form="saveSchool">${schoolFields(reg, c)}<button class="btn">Save</button></form>`, 'school')}`);
+  const locked = !L.regOpen(c, Api.now()), now = Api.now();
+  const up = c.cats.filter(x => x.kind === 'upload'), timed = c.cats.filter(x => !['upload', 'inperson'].includes(x.kind)), mine = cat => reg.roster.filter(r => r.cat === cat.id);
+  const upOpen = up.filter(x => L.catOpen(c, x, now)), sent = up.reduce((n, cat) => n + mine(cat).reduce((k, r) => { const w = A.work[r.id] || {}; return k + (w.uploads || []).length + (w.links || []).length; }, 0), 0);
+  const status = `<div class="status ${c.status}">${{ registration: `Registration is open until ${esc(L.niceDate(c.dates.regDeadline))}.`, closed: `Registration is closed. The contest window opens ${esc(L.niceDate(c.dates.windowStart))}.`, window: `The contest window is open until ${esc(L.niceDate(c.dates.windowEnd))}.${locked ? '' : ` You can still add or drop entries until ${esc(L.niceDate(c.dates.regDeadline))}.`}`, over: 'The contest window has closed.' }[c.status]}</div>`;
+  const crumb = `<a href="#/c/${esc(c.slug)}">${esc(c.name)}</a> · <a href="${base}">${esc(reg.school)}</a>${hostLink}`;
+  if (sec && SSECS[sec]) {
+    const body = sec === 'enter' ? enterView(A) : sec === 'timed' ? timedPanel(A) : sec === 'entries' ? entriesPanel(A)
+      : sec === 'students' ? `<form data-form="saveRoster">${rosterEditor(c, reg.roster, !locked)}${locked ? '<p class="muted">Entries are locked. Email the contest manager to make changes.</p>' : '<button class="btn primary">Save students</button>'}</form><p class="muted">These entries add up to <b>${L.money((reg.invoice || {}).total || 0)}</b> on <a href="${base}/pay">your invoice</a>.</p>`
+      : sec === 'pay' ? payPanel(A) : sec === 'results' ? (A.results ? resultsPanel(A) : '<p class="muted">Results aren\'t posted yet.</p>') : `<form data-form="saveSchool">${schoolFields(reg, c)}<button class="btn">Save</button></form>`;
+    return page(crumb, `<p class="back"><a href="${base}">‹ ${esc(reg.school)}</a></p><section class="card" id="${sec}"><h1>${SSECS[sec]}</h1>${body}</section>`);
+  }
+  const inv = reg.invoice || {}, pay = (reg.pay || {}).status || 'unpaid';
+  const tile = (k, sub, hot) => `<a class="tile${hot ? ' hot' : ''}" href="${base}/${k}"><b>${SSECS[k]}</b><span class="muted">${sub}</span></a>`;
+  const tiles = [
+    up.length ? tile('enter', upOpen.length ? 'Photos, designs, PDFs, links and publication pages. Pick the student, add their work, choose contests.' : `Opens ${esc(L.niceDate(c.dates.windowStart))}.`, upOpen.length > 0) : '',
+    up.length ? tile('entries', sent ? `${plural(sent, 'piece')} sent in. Check rule warnings and remove pieces.` : 'Nothing sent in yet.') : '',
+    timed.some(cat => mine(cat).length) ? tile('timed', c.status === 'window' ? 'Start a session and give students a join code.' : 'Sessions start when the contest window opens.', c.status === 'window') : '',
+    tile('students', `${plural(reg.roster.length, 'entry', 'entries')} and contestant numbers${locked ? ' (locked)' : ''}.`),
+    tile('pay', `${L.money(inv.total || 0)} · ${{ unpaid: 'not paid yet', proof: 'proof received', paid: 'paid' }[pay]}`),
+    A.results ? tile('results', 'Awards, certificates and the judges\' comments.', true) : '',
+    tile('contact', 'Adviser and billing contact.')].join('');
+  return page(crumb, `${status}<section class="hero"><h1>${esc(reg.school)}</h1><p class="muted">${esc(c.name)}</p></section>
+    <div class="tiles">${tiles}<a class="tile" href="#/library"><b>Your library</b><span class="muted">Students' work, kept all year.</span></a></div>`);
 }
 function schoolFields(r, c) {
   const b = r.bill || {};
@@ -1592,7 +1720,7 @@ ACT.rowAdd = el => {
   if (max && $$('.rrow[data-id]', fs).length >= max) row.hidden = true; else row.querySelector('input').focus();
 };
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-add]')) { e.preventDefault(); ACT.rowAdd(e.target.closest('.rrow').querySelector('[data-act]')); } });
-FORM.register = async (f, d) => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: Object.assign(schoolData(d), { roster: rosterFrom(f) }) }); S.ui.reload = true; S.meChecked = false; toast('Registered. Your contestant numbers are below.'); render(); };
+FORM.register = async (f, d) => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: Object.assign(schoolData(d), { roster: rosterFrom(f) }) }); S.ui.reload = true; S.meChecked = false; toast('Registered. Here are your contestant numbers.'); go('c/' + A.contest.slug + '/school/students'); };
 FORM.saveRoster = async f => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: { roster: rosterFrom(f) } }); S.ui.reload = true; toast('Students saved.'); render(); };
 FORM.saveSchool = async (f, d) => { const A = S.data.adv; await Api.call('saveReg', { c: A.contest.id, reg: schoolData(d) }); S.ui.reload = true; toast('Saved.'); render(); };
 
@@ -1618,9 +1746,8 @@ ACT.printInvoice = () => {
 };
 
 /* ----- the contest window ----- */
-function windowPanel(A) {
-  const c = A.contest, reg = A.reg, timed = c.cats.filter(x => !['upload', 'inperson'].includes(x.kind)), up = c.cats.filter(x => x.kind === 'upload'), live = c.cats.filter(x => x.kind === 'inperson');
-  const mine = cat => reg.roster.filter(r => r.cat === cat.id);
+function timedPanel(A) {
+  const c = A.contest, reg = A.reg, timed = c.cats.filter(x => !['upload', 'inperson'].includes(x.kind)), mine = cat => reg.roster.filter(r => r.cat === cat.id);
   const st = r => { const w = A.work[r.id] || {}; return w.paper ? 'Paper scan uploaded' : w.submittedAt ? 'Turned in' : w.started ? 'Writing' : 'Not started'; };
   const open = A.sessions.filter(s => !s.closed);
   const timedHtml = timed.filter(cat => mine(cat).length).map(cat => {
@@ -1630,7 +1757,11 @@ function windowPanel(A) {
         <td><label class="link file">Upload paper entry<input type="file" accept="application/pdf,image/*" data-chg="scanFile" data-row="${r.id}" hidden></label></td></tr>`).join('')}</tbody></table>
         ${c.status === 'window' ? `<button class="btn primary" data-act="startSession" data-cat="${cat.id}">Start ${esc(cat.name)} for checked students</button>` : ''}`}</div>`;
   }).join('');
-  const now = Api.now();
+  return `${c.status === 'window' || c.status === 'over' ? `<div class="row"><button class="btn" data-act="printPrompts">Print all prompts</button>${promptFiles(A)}</div>` : `<p class="note">Prompts unlock and sessions can start when the contest window opens ${esc(L.niceDate(c.dates.windowStart))}.</p>`}
+    ${timedHtml ? `<h3 class="sec">Timed contests on the site</h3><p class="muted">Check the students taking a contest now and press Start. Give them the join code. Their work saves every few seconds and turns itself in when time runs out. Writing on paper instead? Upload a scan of each entry.</p>${timedHtml}` : '<p class="muted">None of your students are in a timed contest. Add them under Students and numbers.</p>'}`;
+}
+function entriesPanel(A) {
+  const c = A.contest, reg = A.reg, up = c.cats.filter(x => x.kind === 'upload'), live = c.cats.filter(x => x.kind === 'inperson'), mine = cat => reg.roster.filter(r => r.cat === cat.id), now = Api.now();
   const upHtml = up.filter(cat => mine(cat).length).map(cat => { const isOpen = L.catOpen(c, cat, now), dts = L.catDates(c, cat);
     return `<div class="ucat"><h3>${esc(cat.name)}</h3>${uploadRules(c, cat)}${isOpen ? '' : `<p class="note">Entries for this contest are taken ${esc(L.niceDate(dts.from))} to ${esc(L.niceDate(dts.to))}.</p>`}
     ${mine(cat).map(r => { const w = A.work[r.id] || {}, have = (w.uploads || []).length + (w.links || []).length, cap = cat.pieces > 1 ? cat.pieces * (cat.maxPer || 1) : cat.maxPer, room = !cap || have < cap;
@@ -1638,15 +1769,13 @@ function windowPanel(A) {
       ${(w.uploads || []).map(u => `<div class="upl"><button class="link" data-act="openMine" data-path="${esc(u.path)}">${cat.pieces > 1 ? 'Piece' : 'Entry'} ${u.k}: ${esc(u.name)}</button>${u.taken ? ` <span class="muted">taken ${esc(u.taken)}</span>` : ''}
         ${(u.checks || []).map(x => `<div class="flag">${esc(x)}</div>`).join('')}${isOpen ? `<button class="link bad" data-act="removeUpload" data-row="${r.id}" data-path="${esc(u.path)}">Remove</button>` : ''}</div>`).join('')}
       ${(w.links || []).map(l => `<div class="upl"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a>${isOpen ? `<button class="link bad" data-act="removeLink" data-row="${r.id}" data-id="${esc(l.id)}">Remove</button>` : ''}</div>`).join('')}
-      ${isOpen && room ? `<div class="uadd">${cat.caption !== 'none' ? `<textarea rows="2" placeholder="${cat.caption === 'full' ? 'Caption: action, background and a direct quote' : 'Caption: the subject\'s name and context'}" data-cap="${r.id}" aria-label="Caption for ${esc(r.name)}"></textarea>` : ''}
+      ${isOpen && room ? `<details class="uadd"${have ? '' : ' open'}><summary class="link">${have ? 'Add another piece' : 'Add a piece'}</summary>${cat.caption !== 'none' ? `<textarea rows="2" placeholder="${cat.caption === 'full' ? 'Caption: action, background and a direct quote' : 'Caption: the subject\'s name and context'}" data-cap="${r.id}" aria-label="Caption for ${esc(r.name)}"></textarea>` : ''}
         ${cat.accept !== 'file' ? `<div class="row tight"><input type="url" placeholder="https://… link to the ${cat.area === 'video' ? 'video' : cat.area === 'audio' ? 'episode' : cat.area === 'online' ? 'post or page' : 'entry'}" data-url="${r.id}" aria-label="Link for ${esc(r.name)}"><input placeholder="Title (optional)" data-title="${r.id}" aria-label="Title for ${esc(r.name)}"><button class="btn" data-act="addLink" data-row="${r.id}">Add link</button></div>` : ''}
-        ${cat.accept !== 'link' ? `<label class="btn file">Upload ${cat.area === 'photo' ? 'photo' : 'file'}<input type="file" accept="${cat.area === 'photo' ? 'image/*' : 'application/pdf,image/*,.doc,.docx,.txt'}" data-chg="entryFile" data-row="${r.id}" data-cat="${cat.id}" hidden></label>` : ''}</div>` : ''}</div>`; }).join('')}</div>`; }).join('');
+        ${cat.accept !== 'link' ? `<label class="btn file">Upload ${cat.area === 'photo' ? 'photo' : 'file'}<input type="file" accept="${cat.area === 'photo' ? 'image/*' : 'application/pdf,image/*,.doc,.docx,.txt'}" data-chg="entryFile" data-row="${r.id}" data-cat="${cat.id}" hidden></label>` : ''}</details>` : ''}</div>`; }).join('')}</div>`; }).join('');
   const liveHtml = live.filter(cat => mine(cat).length).map(cat => `<li><b>${esc(cat.name)}</b>: ${mine(cat).map(r => esc(r.num + ' ' + r.name)).join(', ')}</li>`).join('');
-  return `<div class="row"><button class="btn" data-act="printPrompts">Print all prompts</button>${promptFiles(A)}</div>
-    ${timedHtml ? `<h3 class="sec">Timed contests on the site</h3><p class="muted">Check the students taking a contest now and press Start. Give them the join code. Their work saves every few seconds and turns itself in when time runs out. Writing on paper instead? Upload a scan of each entry.</p>${timedHtml}` : ''}
-    ${up.length && c.status === 'window' ? stationHtml(A) : ''}
-    ${upHtml ? `<h3 class="sec">Entries sent in</h3><p class="muted">Upload files or add links for each student. Photos are checked against the contest rules as they upload.</p>${upHtml}` : ''}
-    ${liveHtml ? `<h3 class="sec">In person</h3><p class="muted">These happen at the event. Nothing to send in; the host enters results.</p><ul class="plain">${liveHtml}</ul>` : ''}`;
+  return `${up.length && c.status === 'window' ? `<p><a class="btn primary" href="#/c/${esc(c.slug)}/school/enter">Enter a student's work</a></p>` : ''}
+    ${upHtml ? `<p class="muted">Everything sent in so far, by contest. Photos are checked against the contest rules as they come in.</p>${upHtml}` : '<p class="muted">Nothing sent in yet.</p>'}
+    ${liveHtml ? `<h3 class="sec">In person</h3><p class="muted">These happen at the event. Nothing to send in; the contest manager enters results.</p><ul class="plain">${liveHtml}</ul>` : ''}`;
 }
 function uploadRules(c, cat) {
   const r = [];
@@ -1852,32 +1981,95 @@ function catsFor(A, kind) {
   const c = A.contest, st = ST(), mine = new Set(A.reg.roster.filter(r => r.name.toLowerCase() === st.name.trim().toLowerCase()).map(r => r.cat)), open = L.regOpen(c, Api.now());
   return c.cats.filter(x => x.kind === 'upload' && !(x.pieces > 1) && L.catOpen(c, x, Api.now()) && (open || mine.has(x.id)) && (kind === 'link' ? x.accept !== 'file' : x.accept !== 'link' && (kind === 'image' || x.area !== 'photo')));
 }
-function stationHtml(A) {
-  const c = A.contest, st = ST(), names = [...new Set(A.reg.roster.map(r => r.name).concat((LIB.data ? LIB.data.folders.filter(f => f.kind === 'student').map(f => f.name) : [])))].sort();
-  const portCats = c.cats.filter(x => x.kind === 'upload' && x.pieces > 1 && L.catOpen(c, x, Api.now()));
-  const card = cd => { const opts = catsFor(A, cd.type), cat = c.cats.find(x => x.id === cd.cat), inPort = st.ports.some(p => p.pieces.includes(cd.key));
-    const checks = cat && cd.type === 'image' && cd.meta ? L.photoChecks(c, cat, Object.assign({}, cd.meta, { caption: cd.caption })) : [];
-    return `<div class="scard${cd.status === 'ok' ? ' done' : ''}" data-k="${cd.key}"><div class="lthumb">${thumbHtml(cd.type, cd.thumb, cd.label, cd.sub)}</div>
-      <select data-chg="stCat" data-k="${cd.key}" aria-label="Contest for ${esc(cd.label)}">${opt('', inPort ? 'Only in the portfolio' : 'Pick a contest…', cd.cat)}${opts.map(x => opt(x.id, x.name, cd.cat)).join('')}</select>
-      ${cd.type !== 'link' && (!cat || cat.caption !== 'none' || cd.type === 'image') ? `<textarea rows="2" data-inp="stCap" data-k="${cd.key}" placeholder="Caption" aria-label="Caption for ${esc(cd.label)}">${esc(cd.caption || '')}</textarea>` : ''}
-      ${checks.map(x => `<div class="flag">${esc(x)}</div>`).join('')}${cd.error ? `<div class="flag">${esc(cd.error)}</div>` : ''}${cd.status === 'ok' ? `<div class="ok">Entered as ${esc(cd.num)}</div>` : ''}
-      <button class="x" data-act="stDel" data-k="${cd.key}" aria-label="Remove ${esc(cd.label)}">×</button></div>`; };
-  const port = (p, i) => { const cat = c.cats.find(x => x.id === p.cat) || {}, n = cat.pieces || 0;
-    return `<div class="port"><div class="row"><b class="grow">${esc(cat.name || 'Portfolio')}</b><span class="${p.pieces.length === n ? 'ok' : 'muted'}">${p.pieces.length} of ${n} pieces</span><button class="link bad" data-act="stPortDel" data-i="${i}">Remove</button></div>
-      <div class="slots">${p.pieces.map((k, j) => { const cd = st.cards.find(x => x.key === k); return `<span class="slot">${cd ? thumbHtml(cd.type, cd.thumb, '', '') : ''}<button class="x" data-act="stPieceDel" data-i="${i}" data-j="${j}" aria-label="Take piece ${j + 1} out">×</button></span>`; }).join('')}${Array.from({ length: Math.max(0, n - p.pieces.length) }, () => '<span class="slot empty"></span>').join('')}</div>
-      <div class="row tight"><button class="btn small" data-act="stPortCards" data-i="${i}">Add photos from above</button><button class="btn small" data-act="stPortLib" data-i="${i}">Add from library</button></div>${dropZone('stPortDrop', 'Or drag new photos here,', 'image/*,application/pdf', `data-i="${i}"`)}</div>`; };
-  const ready = st.cards.filter(cd => cd.status !== 'ok' && cd.cat).length + st.ports.filter(p => p.pieces.length).length;
-  return `<div class="station"><h3 class="sec">Add a student's entries</h3>
-    <p class="muted">Pick the student, then drop in everything they're entering. Each piece gets its own contest. Everything is saved to their folder in <a href="#/library">your library</a> too.</p>
-    <div class="row wrap"><label class="mini">Student<input list="stNames" data-inp="stName" value="${esc(st.name)}" placeholder="Type or pick a name" aria-label="Student"><datalist id="stNames">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
-      ${c.divisions && c.divisions.length ? `<label class="mini">Division<select data-chg="stDiv">${c.divisions.map(d => opt(d, d, st.div || c.divisions[0])).join('')}</select></label>` : ''}</div>
-    ${dropZone('stDrop', 'Drag photos, designs or PDFs here, or')}
-    <div class="row wrap tight"><button class="btn small" data-act="stLib">Choose from your library</button><button class="btn small" data-act="stPub">Pick pages from a publication</button>
-      ${inp('stUrl', '', 'type="url" placeholder="https://… link to a video, podcast or story" aria-label="Link" id="stUrl"')}${inp('stTitle', '', 'placeholder="Title" aria-label="Link title" id="stTitle"')}<button class="btn small" data-act="stLink">Add link</button></div>
-    <div class="scards">${st.cards.map(card).join('')}</div>
-    ${portCats.length ? `<div class="row tight"><select id="stPortCat" aria-label="Portfolio contest">${portCats.map(x => opt(x.id, `${x.name} (${x.pieces} pieces)`, '')).join('')}</select><button class="btn small" data-act="stPortAdd">Add a portfolio</button></div>${st.ports.map(port).join('')}` : ''}
-    <div class="row"><button class="btn primary" data-act="stEnter"${ready ? '' : ' disabled'}>Enter ${plural(ready, 'item')}</button>${st.cards.some(cd => cd.status === 'ok') ? '<button class="link" data-act="stClear">Clear entered items</button>' : ''}</div></div>`;
+/* Entering work, one student at a time, in four short steps that fit a phone: who, their work, contests, check. */
+const WSTEPS = [['who', 'Student'], ['work', 'Work'], ['cats', 'Contests'], ['check', 'Enter']];
+function enterView(A) {
+  const c = A.contest, st = ST(), step = st.step || 'who', now = Api.now(), divs = c.divisions || [];
+  const upOpen = c.cats.filter(x => x.kind === 'upload' && L.catOpen(c, x, now));
+  if (!upOpen.length) return `<p>No contest is taking entries right now.</p><ul class="plain">${c.cats.filter(x => x.kind === 'upload').map(x => { const d = L.catDates(c, x); return `<li>${esc(x.name)}: <span class="muted">${esc(L.niceDate(d.from))} to ${esc(L.niceDate(d.to))}</span></li>`; }).join('')}</ul>`;
+  const bar = `<ol class="wsteps">${WSTEPS.map(([k, l], i) => `<li class="${k === step ? 'on' : WSTEPS.findIndex(x => x[0] === step) > i || step === 'done' ? 'past' : ''}"><span>${i + 1}</span>${l}</li>`).join('')}</ol>`;
+  const who = st.name ? `<div class="whobar"><b>${esc(st.name)}</b>${divs.length ? `<select data-chg="stDiv" aria-label="Division">${divs.map(d => opt(d, d, st.div || divs[0])).join('')}</select>` : ''}<button class="link" data-act="stStep" data-k="who">Change student</button></div>` : '';
+  const nav = (back, next, label, dis) => `<div class="wnav">${back ? `<button class="btn" data-act="stStep" data-k="${back}">Back</button>` : '<span></span>'}${next ? `<button class="btn primary" data-act="stStep" data-k="${next}"${dis ? ' disabled' : ''}>${label}</button>` : ''}</div>`;
+  const live = st.cards.filter(cd => cd.status !== 'ok');
+  if (step === 'who') {
+    const lib = LIB.data ? LIB.data.folders.filter(f => f.kind === 'student') : [], seen = {};
+    for (const r of A.reg.roster) { const k = r.name.toLowerCase(); seen[k] = seen[k] || { name: r.name, n: 0, div: r.div, lib: 0 }; seen[k].n++; }
+    for (const f of lib) { const k = f.name.toLowerCase(); seen[k] = seen[k] || { name: f.name, n: 0, div: f.div || '', lib: 0 }; seen[k].lib = LIB.data.items.filter(i => i.folder === f.id).length; }
+    const people = Object.values(seen).filter(p => !/[&,]/.test(p.name)).sort((x, y) => x.name.localeCompare(y.name));
+    return `${bar}<h2>Who is entering?</h2>
+      ${people.length ? `<div class="row tight">${people.length > 8 ? `<input type="search" class="pfind grow" placeholder="Find a student" data-inp="stFind" aria-label="Find a student">` : ''}${people.length > 4 ? '<button class="btn" data-act="stNewFocus">+ New student</button>' : ''}</div><div class="people">${people.map(p => `<button class="person" data-act="stWho" data-k="${esc(p.name)}" data-div="${esc(p.div || '')}"><b>${esc(p.name)}</b><span class="muted">${[p.n ? plural(p.n, 'entry', 'entries') : '', p.lib ? p.lib + ' in library' : '', p.div].filter(Boolean).join(' · ') || 'New'}</span></button>`).join('')}</div>` : ''}
+      <form data-form="stNew" class="newstu"><h3>${people.length ? 'Or add a new student' : 'Add a student'}</h3><div class="grid2">${field('Student\'s name', inp('name', '', 'required autocomplete="off"'))}${divs.length ? field('Division', `<select name="div">${divs.map(d => opt(d, d, st.div || divs[0])).join('')}</select>`) : ''}</div><button class="btn primary">Next</button></form>`;
+  }
+  if (step === 'work') {
+    const f = LIB.data && LIB.data.folders.find(x => x.kind === 'student' && x.name.toLowerCase() === st.name.trim().toLowerCase()), inLib = f ? LIB.data.items.filter(i => i.folder === f.id).length : 0;
+    return `${bar}${who}<h2>Add ${esc(st.name)}'s work</h2><p class="muted">Add everything ${esc(st.name.split(' ')[0])} is entering. You'll pick a contest for each piece next.</p>
+      <div class="drop big" data-drop="stDrop"><label class="bigpick"><input type="file" multiple accept="image/*,application/pdf,.doc,.docx,.txt" data-chg="dropPick" hidden><span class="btn primary">Add photos or files</span></label><p class="muted dragtxt">or drag them here</p></div>
+      <div class="wopts"><button class="btn" data-act="stLib">From the library${inLib ? ` <span class="muted">(${inLib} in ${esc(st.name.split(' ')[0])}'s folder)</span>` : ''}</button><button class="btn" data-act="stPub">Pages from a publication</button><button class="btn" data-act="stLinkOpen">Add a link</button></div>
+      ${st.linkOpen ? `<div class="linkform">${inp('stUrl', '', 'type="url" placeholder="https://… video, podcast, story or site" aria-label="Link" id="stUrl"')}${inp('stTitle', '', 'placeholder="Title" aria-label="Link title" id="stTitle"')}<button class="btn" data-act="stLink">Add link</button></div>` : ''}
+      ${live.length ? `<div class="minis">${live.map(cd => `<span class="mini-th">${thumbHtml(cd.type, cd.thumb, cd.label, cd.sub)}<button class="x" data-act="stDel" data-k="${cd.key}" aria-label="Remove ${esc(cd.label)}">×</button></span>`).join('')}</div>` : '<p class="muted empty">Nothing added yet.</p>'}
+      ${nav('who', 'cats', live.length ? `Next: pick contests (${live.length})` : 'Next: pick contests', !live.length && !st.ports.length)}`;
+  }
+  if (step === 'cats') {
+    const portCats = c.cats.filter(x => x.kind === 'upload' && x.pieces > 1 && L.catOpen(c, x, now));
+    const card = cd => { const opts = catsFor(A, cd.type), cat = c.cats.find(x => x.id === cd.cat), inPort = st.ports.some(p => p.pieces.includes(cd.key));
+      const checks = cat && cd.type === 'image' && cd.meta ? L.photoChecks(c, cat, Object.assign({}, cd.meta, { caption: cd.caption })) : [];
+      return `<div class="scard${cd.error ? ' err' : ''}" data-k="${cd.key}"><div class="lthumb">${thumbHtml(cd.type, cd.thumb, cd.label, cd.sub)}</div><div class="sbody">
+        <select data-chg="stCat" data-k="${cd.key}" aria-label="Contest for ${esc(cd.label)}">${opt('', inPort ? 'Only in the portfolio' : 'Pick a contest…', cd.cat)}${opts.map(x => opt(x.id, x.name, cd.cat)).join('')}</select>
+        ${cd.type !== 'link' && (!cat || cat.caption !== 'none' || cd.type === 'image') ? `<textarea rows="2" data-inp="stCap" data-k="${cd.key}" placeholder="Caption" aria-label="Caption for ${esc(cd.label)}">${esc(cd.caption || '')}</textarea>` : ''}
+        ${checks.map(x => `<div class="flag">${esc(x)}</div>`).join('')}${cd.error ? `<div class="flag bad">${esc(cd.error)}</div>` : ''}</div>
+        <button class="x" data-act="stDel" data-k="${cd.key}" aria-label="Remove ${esc(cd.label)}">×</button></div>`; };
+    const port = (p, i) => { const cat = c.cats.find(x => x.id === p.cat) || {}, n = cat.pieces || 0, pool = st.cards.filter(cd => cd.status !== 'ok' && cd.type !== 'link');
+      return `<div class="port"><div class="row"><b class="grow">${esc(cat.name || 'Portfolio')}</b><span class="${p.pieces.length === n ? 'ok' : 'muted'}">${p.pieces.length} of ${n} pieces</span><button class="link bad" data-act="stPortDel" data-i="${i}">Remove</button></div>
+        <p class="muted small">Tap pieces to put them in, in order. Tap again to take one out.</p>
+        <div class="ptogs">${pool.map(cd => { const at = p.pieces.indexOf(cd.key); return `<button class="ptog${at >= 0 ? ' on' : ''}" data-act="stPortTog" data-i="${i}" data-k="${cd.key}" aria-pressed="${at >= 0}">${thumbHtml(cd.type, cd.thumb, '', '')}${at >= 0 ? `<span class="badge">${at + 1}</span>` : ''}</button>`; }).join('') || '<span class="muted">Add photos in the step before, or below.</span>'}</div>
+        <div class="row tight"><button class="btn small" data-act="stPortLib" data-i="${i}">Add from library</button><label class="btn small file">Add new photos<input type="file" multiple accept="image/*,application/pdf" data-chg="stPortFiles" data-i="${i}" hidden></label></div></div>`; };
+    const need = live.filter(cd => !cd.cat && !st.ports.some(p => p.pieces.includes(cd.key))).length;
+    return `${bar}${who}<h2>Which contest is each piece for?</h2>
+      ${live.length ? `<div class="scards">${live.map(card).join('')}</div>` : ''}
+      ${portCats.length ? `<div class="portsec"><h3>Portfolios</h3><p class="muted small">A portfolio is one entry made of several pieces. A photo can be in a portfolio and entered on its own too.</p>${st.ports.map(port).join('')}
+        <div class="row tight"><select id="stPortCat" aria-label="Portfolio contest">${portCats.map(x => opt(x.id, `${x.name} (${x.pieces} pieces)`, '')).join('')}</select><button class="btn small" data-act="stPortAdd">Start a portfolio</button></div></div>` : ''}
+      ${need ? `<p class="muted">${plural(need, 'piece')} still need${need === 1 ? 's' : ''} a contest.</p>` : ''}
+      ${nav('work', 'check', 'Next: check and enter')}`;
+  }
+  if (step === 'check') {
+    const groups = {}; for (const cd of live.filter(x => x.cat)) (groups[cd.cat] = groups[cd.cat] || []).push(cd);
+    const ports = st.ports.filter(p => p.pieces.length), flags = live.filter(cd => cd.type === 'image' && cd.cat && cd.meta && L.photoChecks(c, c.cats.find(x => x.id === cd.cat), Object.assign({}, cd.meta, { caption: cd.caption })).length).length;
+    let fee = 0; const lines = Object.entries(groups).map(([id, list]) => { const cat = c.cats.find(x => x.id === id); fee += cat.fee ? (L.billsPerItem(cat) ? cat.fee * list.length : A.reg.roster.some(r => r.cat === id && r.name.toLowerCase() === st.name.trim().toLowerCase()) ? 0 : cat.fee) : 0;
+      return `<li><b>${esc(cat.name)}</b><span class="muted">${list.map(cd => esc(cd.label)).join(', ')}</span></li>`; })
+      .concat(ports.map(p => { const cat = c.cats.find(x => x.id === p.cat); fee += cat.fee || 0; return `<li><b>${esc(cat.name)}</b><span class="muted">portfolio, ${p.pieces.length} of ${cat.pieces} pieces</span></li>`; }));
+    const total = Object.values(groups).reduce((n, l) => n + l.length, 0) + ports.length;
+    return `${bar}${who}<h2>Check and enter</h2>
+      ${lines.length ? `<ul class="review">${lines.join('')}</ul>` : '<p class="muted">Nothing to enter yet. Go back and pick contests.</p>'}
+      ${fee ? `<p>Adds about <b>${L.money(fee)}</b> to your invoice.</p>` : ''}${ports.some(p => p.pieces.length < (c.cats.find(x => x.id === p.cat) || {}).pieces) ? '<p class="flag">A portfolio is short of pieces. You can enter it now and add the rest later from Entries sent in.</p>' : ''}
+      ${flags ? `<p class="flag">${plural(flags, 'photo')} ${flags === 1 ? 'has' : 'have'} rule warnings (shown on the step before). You can still enter ${flags === 1 ? 'it' : 'them'}.</p>` : ''}
+      <p class="muted small">Everything is also saved to ${esc(st.name)}'s folder in your library.</p>
+      <div class="wnav"><button class="btn" data-act="stStep" data-k="cats">Back</button><button class="btn primary" data-act="stEnter"${total ? '' : ' disabled'}>Enter ${plural(total, 'item')}</button></div>`;
+  }
+  const done = st.cards.filter(cd => cd.status === 'ok'), errs = st.cards.filter(cd => cd.error && cd.status !== 'ok'), cn = id => (c.cats.find(x => x.id === id) || {}).name || 'Portfolio';
+  return `${bar}<h2>${errs.length ? 'Almost done' : 'Entered'}</h2>
+    ${done.length ? `<ul class="review">${done.filter(cd => cd.cat).map(cd => `<li><b>${esc(cn(cd.cat))}</b><span><span class="ok">${esc(cd.num)}</span> ${esc(cd.label)}</span></li>`).join('')}${(st.portsDone || []).map(p => `<li><b>${esc(p.name)}</b><span><span class="ok">${esc(p.num)}</span> portfolio of ${p.n}</span></li>`).join('')}</ul>` : ''}
+    ${errs.length ? `<div class="card warn"><p><b>${plural(errs.length, 'piece')} didn't go in:</b></p>${errs.map(cd => `<div class="flag">${esc(cd.label)}: ${esc(cd.error)}</div>`).join('')}<button class="btn" data-act="stStep" data-k="cats">Fix ${errs.length === 1 ? 'it' : 'them'}</button></div>` : ''}
+    <div class="wnav"><a class="btn" href="#/c/${esc(c.slug)}/school/entries">See all entries</a><button class="btn primary" data-act="stAnother">Enter another student</button></div>`;
 }
+FORM.stNew = (f, d) => { const st = ST(); st.name = d.name.trim(); st.div = d.div || ''; st.step = 'work'; render(); };
+ACT.stWho = el => { const st = ST(); if (st.name && st.name !== el.dataset.k) { st.cards = st.cards.filter(cd => cd.status !== 'ok'); } st.name = el.dataset.k; st.div = el.dataset.div || st.div || ''; st.step = 'work'; render(); };
+ACT.stNewFocus = () => { const i = $('form[data-form=stNew] input[name=name]'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } };
+INP.stFind = el => { const q = el.value.trim().toLowerCase(); for (const b of $$('.person')) b.hidden = q && !b.dataset.k.toLowerCase().includes(q); };
+ACT.stLinkOpen = () => { ST().linkOpen = !ST().linkOpen; render(); setTimeout(() => { const u = $('#stUrl'); if (u) u.focus(); }, 30); };
+ACT.stStep = el => {
+  const st = ST(), to = el.dataset.k, c = S.data.adv.contest;
+  if (to === 'check') {
+    const live = st.cards.filter(cd => cd.status !== 'ok'), need = live.filter(cd => !cd.cat && !st.ports.some(p => p.pieces.includes(cd.key)));
+    if (need.length) { toast(`Pick a contest for ${plural(need.length, 'piece')}, or remove ${need.length === 1 ? 'it' : 'them'} with ×.`, 'bad', 6000); return; }
+    if (!live.some(cd => cd.cat) && !st.ports.some(p => p.pieces.length)) { toast('Pick a contest for at least one piece.', 'bad'); return; }
+  }
+  if (to === 'work' && !st.name) { st.step = 'who'; render(); return; }
+  st.step = to; render(); window.scrollTo(0, 0);
+};
+ACT.stAnother = () => { const div = ST().div; S.ui.st = null; const st = ST(); st.div = div; st.step = 'who'; render(); window.scrollTo(0, 0); };
+ACT.stPortTog = el => { const p = ST().ports[+el.dataset.i], k = el.dataset.k, at = p.pieces.indexOf(k), cat = S.data.adv.contest.cats.find(x => x.id === p.cat) || {};
+  if (at >= 0) p.pieces.splice(at, 1); else if (p.pieces.length < (cat.pieces || 99)) p.pieces.push(k); else { toast(`${cat.name} takes ${cat.pieces} pieces.`); return; } render(); };
+CHG.stPortFiles = async el => { await DROP.stPortDrop([...el.files], { dataset: { i: el.dataset.i } }); el.value = ''; };
 const stCard = cd => Object.assign({ key: 's' + (++stKey), cat: S.ui.stLastCat || '', caption: '', status: '' }, cd);
 async function addFileCards(files) {
   const st = ST(), out = [];
@@ -1960,11 +2152,11 @@ ACT.stEnter = async el => {
     for (const p of st.ports.slice()) {
       const pieces = p.pieces.map(key => st.cards.find(x => x.key === key)).filter(cd => cd && cd.lib); if (!pieces.length) continue;
       const rs = await send(pieces.map(cd => ({ lib: cd.lib, cat: p.cat, caption: cd.caption })));
-      if (rs.every(r => r.ok)) { st.ports.splice(st.ports.indexOf(p), 1); for (const cd of pieces) if (!cd.cat) { cd.status = 'ok'; cd.num = rs[0].num; } } else toast('Portfolio: ' + (rs.find(r => !r.ok) || {}).error, 'bad', 8000);
+      if (rs.every(r => r.ok)) { st.ports.splice(st.ports.indexOf(p), 1); const pn = (A.contest.cats.find(x => x.id === p.cat) || {}).name; for (const cd of pieces) if (!cd.cat) { cd.status = 'ok'; cd.num = rs[0].num; cd.portName = pn; } st.portsDone = (st.portsDone || []).concat({ name: pn, num: rs[0].num, n: pieces.length }); } else for (const cd of pieces) if (!cd.cat) cd.error = 'Portfolio: ' + (rs.find(r => !r.ok) || {}).error;
     }
     const n = st.cards.filter(cd => cd.status === 'ok').length, errs = st.cards.filter(cd => cd.error).length;
-    toast(errs ? `${plural(errs, 'item')} need a fix. The rest are entered.` : `Entered for ${name}.`, errs ? 'bad' : '', 7000);
-    S.ui.reload = true; render();
+    toast(errs ? `${plural(errs, 'item')} need a fix. The rest are entered.` : `Entered for ${name}.`, errs ? 'bad' : '', 5000);
+    st.step = 'done'; S.ui.reload = true; render(); window.scrollTo(0, 0);
   } finally { el.disabled = false; }
 };
 
@@ -2147,6 +2339,15 @@ window.addEventListener('beforeunload', e => { if (STU.dirty && STU.data && !STU
 
 /* ===== judge.js ===== */
 /* ---------- Judges: sign up, agreement, assignments, and the blind judging screen ---------- */
+/* Every contest you judge, plus contests looking for judges. */
+async function judgingView() {
+  const me = S.me, list = await Api.call('contests'), mine = me.judging || [], ids = new Set(mine.map(c => c.id));
+  const want = list.filter(c => !ids.has(c.id) && c.status !== 'over');
+  return page('Judging', `<section class="card"><h1>Judging</h1>
+    ${mine.length ? `<ul class="biglist">${mine.map(c => `<li><a href="#/c/${esc(c.slug)}/judge"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : ''}<span class="muted">${c.status === 'approved' ? 'Approved' : 'Waiting for the manager to approve you'}</span><span class="go">Open</span></a></li>`).join('')}</ul>` : '<p class="muted">You aren\'t judging a contest yet. Sign up for one below, or use the link the contest manager sent you.</p>'}
+    <p class="muted small">You'll see entries once the contest manager assigns you and releases them to judges. Judging is blind: contestant numbers only, never names or schools.</p></section>
+    ${want.length ? `<section><h2>Contests looking for judges</h2><div class="cgrid">${want.map(c => ccard(c, '#/c/' + esc(c.slug) + '/judge')).join('')}</div></section>` : ''}`);
+}
 async function judgeHomeView(slug) {
   const H = S.data.jh = await Api.call('judgeHome', { c: slug }), c = H.contest, j = H.judge;
   const crumb = `<a href="#/c/${esc(c.slug)}">${esc(c.name)}</a> · Judges`;
@@ -2164,12 +2365,12 @@ async function judgeHomeView(slug) {
     <div class="row">${H.agreement.map(f => `<a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">Download ${esc(f.name)}</a>`).join('')}
     <label class="btn file">${j.signed ? 'Replace signed copy' : 'Upload signed copy'}<input type="file" accept="application/pdf,image/*" data-chg="jSigned" hidden></label></div>
     ${j.signed ? `<p class="ok">Signed copy received: ${esc(j.signed.name)}</p>` : '<p class="muted">Not uploaded yet.</p>'}</section>` : '';
-  const list = (H.cats || []).map(x => `<tr><td><a href="#/c/${esc(c.slug)}/judge/${esc(x.id)}">${esc(x.name)}</a>${x.tiebreak ? ' <span class="tag">tiebreaker</span>' : ''}${x.round > 1 ? ' <span class="tag">finals</span>' : ''}</td>
-    <td>${x.done} of ${x.count}</td><td>${x.deadline ? esc(L.niceDate(x.deadline)) : '—'}</td><td>${x.final ? 'Final' : x.submitted ? '<span class="ok">Turned in</span>' : x.count ? 'In progress' : 'Nothing yet'}</td></tr>`).join('');
+  const list = (H.cats || []).map(x => `<li class="jcat${x.released ? '' : ' wait'}">${x.released ? `<a href="#/c/${esc(c.slug)}/judge/${esc(x.id)}">` : '<div>'}<b>${esc(x.name)}</b>${x.tiebreak ? ' <span class="tag">tiebreaker</span>' : ''}${x.round > 1 ? ' <span class="tag">finals</span>' : ''}
+    <span class="muted">${!x.released ? 'Assigned to you. Entries open when the contest manager releases them.' : x.final ? 'Final' : x.submitted ? '<span class="ok">Turned in</span>' : `${x.done} of ${x.count} decided`}${x.deadline ? ' · due ' + esc(L.niceDate(x.deadline)) : ''}</span>${x.released ? '<span class="go">Judge</span></a>' : '</div>'}</li>`).join('');
   return page(crumb, `<section class="card"><h1>Judging: ${esc(c.name)}</h1>
-    ${j.status !== 'approved' ? '<div class="status closed">Thanks for signing up. The host will approve you and assign contests.</div>' : H.deadline ? `<p>Judging is due <b>${esc(L.niceDate(H.deadline))}</b>.</p>` : ''}
+    ${j.status !== 'approved' ? '<div class="status closed">Thanks for signing up. The contest manager will approve you and assign contests.</div>' : H.deadline ? `<p>Judging is due <b>${esc(L.niceDate(H.deadline))}</b>.</p>` : ''}
     <p class="muted">Signed in as ${esc(j.email)}. <button class="link" data-act="jEditOn">Edit your profile and school ties</button></p></section>${ag}
-    ${j.status === 'approved' ? `<section class="card"><h2>Your contests</h2>${list ? `<table class="grid"><thead><tr><th>Contest</th><th>Decided</th><th>Due</th><th>Status</th></tr></thead><tbody>${list}</tbody></table>` : '<p class="muted">The host hasn\'t assigned you a contest yet.</p>'}</section>` : ''}`);
+    ${j.status === 'approved' ? `<section class="card"><h2>Your contests</h2>${list ? `<ul class="biglist jlistc">${list}</ul>` : '<p class="muted">The contest manager hasn\'t assigned you a contest yet.</p>'}</section>` : ''}`);
 }
 ACT.jEditOn = () => { S.ui.jEdit = true; render(); };
 ACT.jEditOff = () => { S.ui.jEdit = false; render(); };
@@ -2185,6 +2386,7 @@ const MODEWORDS = { thumb: 'Give each entry a thumbs up or down.', rate: 'Give e
 async function judgeCatView(slug, catId) {
   if (!S.data.jc || S.data.jcKey !== slug + '/' + catId || S.ui.reload) { S.data.jc = await Api.call('judgeCat', { c: slug, cat: catId }); S.data.jcKey = slug + '/' + catId; S.ui.reload = false; S.ui.ji = 0; S.ui.jsel = {}; }
   const J = S.data.jc, es = J.entries, i = Math.min(S.ui.ji || 0, Math.max(0, es.length - 1)), e = es[i];
+  if (J.waiting) return page(`<a href="#/c/${esc(slug)}/judge">Judging</a>`, `<section class="card"><h1>${esc(J.cat.name)}</h1><div class="status closed">You're assigned to this contest, but the contest manager hasn't released its entries to judges yet. You'll see them here as soon as they do.</div><p><a class="btn" href="#/c/${esc(slug)}/judge">Back to your contests</a></p></section>`);
   const done = es.filter(x => mDone(J, J.marks[x.row])).length, word = J.method === 'select' && J.mode === 'thumb' ? 'Finalist or not.' : MODEWORDS[J.mode];
   const head = `<section class="card jhead"><div class="row"><div class="grow"><h1>${esc(J.cat.name)}${J.round > 1 ? ' · finals' : ''}${J.tiebreak ? ' · tiebreaker' : ''}</h1>
       <p class="muted">${esc(word)} ${J.deadline ? `Due ${esc(L.niceDate(J.deadline))}.` : ''} ${done} of ${es.length} decided.${J.submitted ? ' <b class="ok">Turned in.</b>' : !J.open ? ' <b class="bad">Closed.</b>' : ''}</p></div>

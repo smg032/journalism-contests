@@ -46,17 +46,17 @@ const BASE = 'http://localhost:5180';
     { id: 'rowsa0001', cat: cat('Sports Action'), name: 'Jo Diaz', div: 'Beginning' }, { id: 'rowps0001', cat: cat('Photo Story'), name: 'Jo Diaz', div: 'Beginning' }, { id: 'rowvn0001', cat: cat('News'), name: 'Lee Park & Sam Ito', div: 'Advanced' }] } });
   ok(!r.e && r.d.roster.find(x => x.id === 'rowsa0001').div === 'Beginning', 'each entry keeps its division');
   ok(r.d.invoice.total === 1, 'invoice: the 5-photo story is one $1 entry; single photos bill as they upload ($' + r.d.invoice.total + ')');
-  await a.reload(); await W(a, 900);
-  for (let i = 1; i <= 3; i++) { await a.setInputFiles('input[data-chg=entryFile][data-row=rowsa0001]', { name: 'action' + i + '.png', mimeType: 'image/png', buffer: png }); await W(a, 1300); }
+  await a.goto(BASE + '/#/c/' + fall + '/school/entries'); await W(a, 900);
+  for (let i = 1; i <= 3; i++) { await a.evaluate(() => document.querySelectorAll('details.uadd').forEach(d => { d.open = true; })); await a.setInputFiles('input[data-chg=entryFile][data-row=rowsa0001]', { name: 'action' + i + '.png', mimeType: 'image/png', buffer: png }); await W(a, 1300); }
   ok(!(await a.$('input[data-chg=entryFile][data-row=rowsa0001]')), 'after three photos the upload button goes away (three per student)');
   const fourth = await api(a, 'uploadUrl', { c: C.id, kind: 'photo', target: 'rowsa0001', name: 'x.png', type: 'image/png', size: 100 });
   ok(/allows 3 entries per student/.test(fourth.e || ''), 'a fourth photo is refused: ' + fourth.e);
-  for (let i = 1; i <= 2; i++) { await a.setInputFiles('input[data-chg=entryFile][data-row=rowps0001]', { name: 'story' + i + '.png', mimeType: 'image/png', buffer: png }); await W(a, 1300); }
+  for (let i = 1; i <= 2; i++) { await a.evaluate(() => document.querySelectorAll('details.uadd').forEach(d => { d.open = true; })); await a.setInputFiles('input[data-chg=entryFile][data-row=rowps0001]', { name: 'story' + i + '.png', mimeType: 'image/png', buffer: png }); await W(a, 1300); }
   ok(/2 of 5 pieces/.test(await a.innerText('main')), 'the photo story shows 2 of 5 pieces');
   ok(!(await a.$('input[data-chg=entryFile][data-row=rowvn0001]')) && !!(await a.$('input[data-url=rowvn0001]')), 'video contests take a link, not a file');
   const bad = await api(a, 'addLink', { c: C.id, row: 'rowvn0001', url: 'youtube video' });
   ok(/https/.test(bad.e || ''), 'a link without https is refused');
-  await a.fill('input[data-url=rowvn0001]', 'https://youtu.be/abc123'); await a.fill('input[data-title=rowvn0001]', 'Flood coverage'); await a.click('[data-act=addLink][data-row=rowvn0001]'); await W(a, 900);
+  await a.evaluate(() => document.querySelectorAll('details.uadd').forEach(d => { d.open = true; })); await a.fill('input[data-url=rowvn0001]', 'https://youtu.be/abc123'); await a.fill('input[data-title=rowvn0001]', 'Flood coverage'); await a.click('[data-act=addLink][data-row=rowvn0001]'); await W(a, 900);
   ok(/Flood coverage/.test(await a.innerText('main')), 'the link shows under the entry');
   r = await api(a, 'myContest', { c: fall });
   ok(r.d.reg.invoice.total === 5, 'invoice: 3 photos + 1 photo story + 1 video = $5 ($' + r.d.reg.invoice.total + ')');

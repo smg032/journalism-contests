@@ -186,9 +186,14 @@ const API = {
     const m = await me(p, ctx); if (!m) return null;
     const all = await col(CL, 'contests'), admin = siteAdmins().includes(m.email);
     const hosting = Object.values(all).filter(r => admin || hostsOf(r).includes(m.email)).map(r => ({ id: r.id, slug: r.slug, name: r.name }));
-    const entered = [];
-    for (const r of Object.values(all)) { const regs = await regsAll(r); if (Object.values(regs).some(x => ownsReg(x, m.email))) entered.push({ id: r.id, slug: r.slug, name: r.name }); }
-    return { email: m.email, name: m.name, admin, hosting, entered };
+    const entered = [], judging = [];
+    await Promise.all(Object.values(all).map(async r => {
+      const all2 = await rows(NS(r.id)), live = c => all2.filter(x => x.col === c && !x.deleted && x.data).map(x => x.data), regs = live('regs'), js = live('judges');
+      if (regs.some(x => ownsReg(x, m.email))) entered.push({ id: r.id, slug: r.slug, name: r.name, test: !!r.test });
+      const j = js.find(x => x.email === m.email); if (j) judging.push({ id: r.id, slug: r.slug, name: r.name, status: j.status, test: !!r.test });
+    }));
+    const by = (a, b) => a.name.localeCompare(b.name);
+    return { email: m.email, name: m.name, admin, hosting: hosting.sort(by), entered: entered.sort(by), judging: judging.sort(by) };
   },
   async contests() {
     const all = await col(CL, 'contests'), out = [];
@@ -537,7 +542,7 @@ async function loadAll(rec) {      // one read of the whole contest
   const cfg = by('config').main; if (!cfg) throw new Error('This contest is not set up yet.');
   return { rec, cfg, regs: by('regs'), work: by('work'), judges: by('judges'), marks: by('marks'), jsub: by('jsub'), prompts: by('prompts'), J: Object.assign(JDEF(), by('judging').main || {}) };
 }
-const catJ = (J, id) => (J.cats[id] = Object.assign({ judges: [], tiebreak: [], deadline: '', round: 1, finals: [], final: null, need: 0 }, J.cats[id] || {}));
+const catJ = (J, id) => (J.cats[id] = Object.assign({ judges: [], tiebreak: [], deadline: '', round: 1, finals: [], final: null, need: 0, toJudges: 0 }, J.cats[id] || {}));
 const isHeld = (cfg, reg) => !!cfg.payGate && ((reg.pay || {}).status || 'unpaid') === 'unpaid';
 const awardsOf = cfg => Object.assign({ method: 'place', levels: ['1st', '2nd', '3rd', 'Honorable mention'], points: [], cutoffs: [], max: 100 }, cfg.awards || {});
 const mkey = (jid, row, round) => jid + '~' + row + '~' + round;
@@ -574,6 +579,7 @@ async function needJudge(p, ctx, D) { const j = await myJudge(p, ctx, D); if (!j
 const judgeDeadline = (D, cat) => catJ(D.J, cat.id).deadline || D.J.deadline || '';
 function judgeOpen(D, cat, jud) {
   const dl = judgeDeadline(D, cat), cj = catJ(D.J, cat.id);
+  if (!cj.toJudges) throw new Error('The contest manager hasn\'t released ' + cat.name + ' to judges yet.');
   if (dl && L.centralDay(clock()) > dl) throw new Error('Judging for ' + cat.name + ' closed on ' + L.niceDate(dl) + '. Ask the host for more time.');
   if ((D.jsub[mkey(jud.id, cat.id, cj.round)] || {}).submittedAt) throw new Error('You already turned in ' + cat.name + '. Ask the host to reopen it.');
   if (cj.final) throw new Error('Results for ' + cat.name + ' are final.');
@@ -599,8 +605,8 @@ Object.assign(API, {
     if (jud.status !== 'approved') return out;
     for (const cat of D.cfg.cats) {
       const cj = D.J.cats[cat.id]; if (!cj || !(cj.judges.includes(jud.id) || cj.tiebreak.includes(jud.id))) continue;
-      const c2 = catJ(D.J, cat.id), q = queueFor(D, jud, cat), mode = L.modeFor(aw.method, c2.round, aw.levels);
-      out.cats.push({ id: cat.id, name: cat.name, kind: cat.kind, area: cat.area, round: c2.round, mode, count: q.length, done: q.filter(e => markDone(mode, D.marks[mkey(jud.id, e.row, c2.round)])).length,
+      const c2 = catJ(D.J, cat.id), q = c2.toJudges ? queueFor(D, jud, cat) : [], mode = L.modeFor(aw.method, c2.round, aw.levels);
+      out.cats.push({ id: cat.id, name: cat.name, kind: cat.kind, area: cat.area, round: c2.round, mode, released: !!c2.toJudges, count: q.length, done: q.filter(e => markDone(mode, D.marks[mkey(jud.id, e.row, c2.round)])).length,
         deadline: judgeDeadline(D, cat), submitted: !!(D.jsub[mkey(jud.id, cat.id, c2.round)] || {}).submittedAt, final: !!c2.final, tiebreak: c2.tiebreak.includes(jud.id) });
     }
     return out;
@@ -619,6 +625,7 @@ Object.assign(API, {
   async judgeCat(p, ctx) {
     const rec = await needContest(p), D = await loadAll(rec), jud = await needJudge(p, ctx, D), cat = D.cfg.cats.find(c => c.id === p.cat); if (!cat) throw new Error('That contest is gone.');
     const cj = catJ(D.J, cat.id); if (!cj.judges.includes(jud.id) && !cj.tiebreak.includes(jud.id)) throw new Error('You aren\'t judging that contest.');
+    if (!cj.toJudges) return { waiting: true, contest: D.cfg.name, cat: { id: cat.id, name: cat.name, kind: cat.kind, area: cat.area }, deadline: judgeDeadline(D, cat), entries: [], marks: {}, files: [], library: [] };
     const aw = awardsOf(D.cfg), q = queueFor(D, jud, cat), mode = L.modeFor(aw.method, cj.round, aw.levels);
     const paths = []; for (const e of q) { const w = D.work[e.base] || {}; for (const f of [].concat(w.uploads || [], w.scans || [])) if (!e.item || f.path === e.item.file) paths.push(f.path); }
     const signed = await db().files.signMany(paths.slice(0, 2000)), pr = D.prompts[cat.id] || null;
@@ -664,7 +671,7 @@ Object.assign(API, {
       const live = es.filter(e => !e.held), uncovered = live.filter(e => judges.filter(j => !conflicted(j, e)).length < need).length;
       for (const j of judges) load[j.id] += live.filter(e => !conflicted(j, e)).length;
       const sub = {}; for (const id of cj.judges.concat(cj.tiebreak)) { const q = D.judges[id] ? queueFor(D, D.judges[id], cat) : [], mode = L.modeFor(aw.method, cj.round, aw.levels); sub[id] = { submitted: !!(D.jsub[mkey(id, cat.id, cj.round)] || {}).submittedAt, done: q.filter(e => markDone(mode, D.marks[mkey(id, e.row, cj.round)])).length, of: q.length, files: (D.jsub[mkey(id, cat.id, cj.round)] || {}).files || [] }; }
-      return { id: cat.id, name: cat.name, area: cat.area, entries: live.length, held: es.length - live.length, need, uncovered, judges: cj.judges, tiebreak: cj.tiebreak, deadline: cj.deadline, round: cj.round, final: !!cj.final, sub };
+      return { id: cat.id, name: cat.name, area: cat.area, entries: live.length, held: es.length - live.length, need, uncovered, judges: cj.judges, tiebreak: cj.tiebreak, deadline: cj.deadline, round: cj.round, final: !!cj.final, toJudges: cj.toJudges || 0, sub };
     });
     const sig = await db().files.signMany((D.J.agreement || []).map(f => f.path));
     return { judges: Object.values(D.judges).map(j => Object.assign({}, j, { load: load[j.id] || 0 })).sort((a, b) => a.name.localeCompare(b.name)), J: Object.assign({}, D.J, { cats: undefined, agreement: (D.J.agreement || []).map(f => Object.assign({}, f, { url: sig[f.path] || '' })) }),
@@ -738,6 +745,49 @@ Object.assign(API, {
     }
     await put(NS(rec.id), 'judging', 'main', D.J);
     return { added, short };
+  },
+  /* Assigning says who judges what; releasing is the moment judges can see the entries. */
+  async releaseToJudges(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), on = p.on !== false;
+    const ids = p.cats === 'all' ? D.cfg.cats.filter(c => { const cj = catJ(D.J, c.id); return on ? cj.judges.length && !cj.toJudges : cj.toJudges; }).map(c => c.id) : (Array.isArray(p.cats) ? p.cats : []).filter(id => D.cfg.cats.some(c => c.id === id));
+    const told = new Set();
+    for (const id of ids) { const cj = catJ(D.J, id); if (on && !cj.toJudges) { cj.toJudges = clock(); for (const j of cj.judges.concat(cj.tiebreak)) told.add(j); } if (!on) cj.toJudges = 0; }
+    await put(NS(rec.id), 'judging', 'main', D.J);
+    let mailed = 0; if (on && told.size && D.J.autoMail && mailReady()) { const js = [...told].map(id => D.judges[id]).filter(Boolean); await autoMail(rec, 'toJudges', js).catch(() => {}); mailed = js.length; }
+    return { changed: ids.length, judges: told.size, mailed };
+  },
+  /* A judge who won't finish: hand their contests to someone else. Their decisions can carry over as a head start. */
+  async reassignJudge(p, ctx) {
+    const rec = await needContest(p); await needHost(p, ctx, rec); const D = await loadAll(rec), aw = awardsOf(D.cfg), from = D.judges[p.from];
+    if (!from) throw new Error('That judge is gone.');
+    const ns = NS(rec.id), out = [], writes = [], newJ = new Set();
+    for (const mv of (Array.isArray(p.moves) ? p.moves : []).slice(0, 200)) {
+      const cat = D.cfg.cats.find(c => c.id === mv.cat), to = D.judges[mv.to]; if (!cat) continue;
+      if (mv.to === 'none') { const cj = catJ(D.J, cat.id); if (!cj.judges.concat(cj.tiebreak).includes(from.id)) throw new Error(from.name + ' isn\'t judging ' + cat.name + '.'); cj.judges = cj.judges.filter(x => x !== from.id); cj.tiebreak = cj.tiebreak.filter(x => x !== from.id); out.push({ cat: cat.id, name: cat.name, off: true, entries: 0, carried: 0, blocked: 0, released: !!cj.toJudges }); continue; }
+      if (!to || to.status !== 'approved') throw new Error('Pick an approved judge for ' + cat.name + '.');
+      if (to.id === from.id) throw new Error('Pick someone other than ' + from.name + '.');
+      const cj = catJ(D.J, cat.id), role = cj.judges.includes(from.id) ? 'judges' : cj.tiebreak.includes(from.id) ? 'tiebreak' : '';
+      if (!role) throw new Error(from.name + ' isn\'t judging ' + cat.name + '.');
+      const already = cj.judges.includes(to.id) || cj.tiebreak.includes(to.id);
+      cj[role] = already ? cj[role].filter(x => x !== from.id) : cj[role].map(x => x === from.id ? to.id : x);
+      if (role === 'judges') cj.tiebreak = cj.tiebreak.filter(x => x !== to.id);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(p.deadline || '')) cj.deadline = p.deadline;
+      let carried = 0;
+      const mode = L.modeFor(aw.method, cj.round, aw.levels), es = entriesOf(D, cat.id).filter(e => !e.held), mine = es.filter(e => !conflicted(to, e));
+      if (p.carry) for (const e of mine) {
+        const m = D.marks[mkey(from.id, e.row, cj.round)], have = D.marks[mkey(to.id, e.row, cj.round)];
+        if (!m || have || !markDone(mode, m)) continue;
+        writes.push([mkey(to.id, e.row, cj.round), Object.assign({}, m, { judge: to.id, at: clock(), carriedFrom: from.id })]); carried++;
+      }
+      const sk = mkey(to.id, cat.id, cj.round); if ((D.jsub[sk] || {}).submittedAt) await put(ns, 'jsub', sk, Object.assign({}, D.jsub[sk], { submittedAt: 0 }));
+      out.push({ cat: cat.id, name: cat.name, to: to.name, entries: mine.length, carried, blocked: es.length - mine.length, released: !!cj.toJudges });
+      if (cj.toJudges) newJ.add(to.id);
+    }
+    if (!out.length) throw new Error('Pick at least one contest to move.');
+    for (const [k, v] of writes) await put(ns, 'marks', k, v);
+    await put(ns, 'judging', 'main', D.J);
+    if (newJ.size && D.J.autoMail && mailReady()) await autoMail(rec, 'toJudges', [...newJ].map(id => D.judges[id])).catch(() => {});
+    return { moved: out };
   },
   async reopenJudge(p, ctx) {
     const rec = await needContest(p); await needHost(p, ctx, rec); const J = await judgingDoc(rec), cj = catJ(J, p.cat), k = mkey(p.judge, p.cat, cj.round), sub = await doc(NS(rec.id), 'jsub', k);
@@ -986,6 +1036,7 @@ async function autoMail(rec, what, jud) {
   if (!mailReady()) return;
   const D = await loadAll(rec), lk = mailLinks(D);
   if (what === 'approved' && jud) await sendMail([{ to: jud.email, subject: `You're approved to judge ${D.cfg.name}`, text: `Hi ${jud.name || ''},\n\nThanks for judging ${D.cfg.name}. Your contests and deadlines are here:\n${lk.judge}\n\n${D.rec.hostName || ''}` }]);
+  if (what === 'toJudges' && Array.isArray(jud)) await sendMail(jud.filter(Boolean).map(j => ({ to: j.email, subject: `Entries are ready to judge: ${D.cfg.name}`, text: `Hi ${j.name || ''},\n\nEntries for ${D.cfg.name} are ready for you. Your contests and due dates are here:\n${lk.judge}\n\n${D.rec.hostName || ''}` })));
   if (what === 'results') await sendMail(mailGroups(D).advisers.list.map(x => ({ to: x.email, subject: `Results are posted: ${D.cfg.name}`, text: `Hi ${x.name || ''},\n\nResults for ${D.cfg.name} are posted. Your students' awards and the judges' comments are on your school page:\n${lk.school}\n\nAll winners: ${lk.results}\n\n${D.rec.hostName || ''}` })));
 }
 

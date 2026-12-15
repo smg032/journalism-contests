@@ -3,10 +3,13 @@ const ACT = {}, CHG = {}, FORM = {};
 function route() { const h = (location.hash || '#/').replace(/^#\/?/, ''); return h.split('/').filter(Boolean).map(decodeURIComponent); }
 function go(path) { if (location.hash !== '#/' + path) location.hash = '#/' + path; else render(); }
 
+const NAV = [['manage', 'Manage'], ['schools', 'My school'], ['judging', 'Judging'], ['library', 'Library']];
 function mast(sub) {
-  const me = S.me;
-  return `<header class="mast"><div class="mi"><a class="brand" href="#/">${esc(S.site)}</a>${sub ? `<span class="crumb">${sub}</span>` : ''}
-    <nav>${me ? `<a href="#/library">Library</a> <span class="who">${esc(me.email)}</span><button class="link" data-act="signOut">Sign out</button>` : `<a href="#/signin">Sign in</a>`}</nav></div></header>`;
+  const me = S.me, cur = route()[0], links = NAV.map(([k, l]) => `<a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${l}</a>`).join('');
+  return `<header class="mast"><div class="mi"><a class="brand" href="#/">${esc(S.site)}</a>
+    <nav>${me ? `<span class="navwide">${links}<button class="link" data-act="signOut">Sign out</button></span>
+      <details class="navmenu"><summary aria-label="Menu">Menu</summary><div class="mlinks">${links}<span class="who">${esc(me.email)}</span><button class="link" data-act="signOut">Sign out</button></div></details>` : `<a href="#/signin">Sign in</a>`}</nav>
+    ${sub ? `<span class="crumb">${sub}</span>` : ''}</div></header>`;
 }
 const INP = {};
 const page = (sub, body) => mast(sub) + `<main class="wrap">${body}</main>`;
@@ -25,16 +28,19 @@ async function render() {
   let html;
   try {
     if (!r.length) html = await homeView();
-    else if (r[0] === 'signin') html = signinView();
+    else if (r[0] === 'signin') html = signinView(ROLES[r[1]] ? ROLES[r[1]].next : '', r[1]);
+    else if (r[0] === 'manage') html = S.me ? manageView() : signinView('manage', 'manager');
+    else if (r[0] === 'schools') html = S.me ? await schoolsView() : signinView('schools', 'school');
+    else if (r[0] === 'judging') html = S.me ? await judgingView() : signinView('judging', 'judge');
     else if (r[0] === 'newpw') html = S.me ? newPasswordView() : signinView();
     else if (r[0] === 'new') html = S.me ? newContestView() : signinView('new');
     else if (r[0] === 'library') html = S.me ? await libraryView() : signinView('library');
-    else if (r[0] === 'c' && r[2] === 'judge' && r[3]) html = S.me ? await judgeCatView(r[1], r[3]) : signinView('c/' + r[1] + '/judge/' + r[3]);
-    else if (r[0] === 'c' && r[2] === 'judge') html = S.me ? await judgeHomeView(r[1]) : signinView('c/' + r[1] + '/judge');
+    else if (r[0] === 'c' && r[2] === 'judge' && r[3]) html = S.me ? await judgeCatView(r[1], r[3]) : signinView('c/' + r[1] + '/judge/' + r[3], 'judge');
+    else if (r[0] === 'c' && r[2] === 'judge') html = S.me ? await judgeHomeView(r[1]) : signinView('c/' + r[1] + '/judge', 'judge');
     else if (r[0] === 'c' && r[2] === 'results') html = await resultsView(r[1]);
-    else if (r[0] === 'c' && r[2] === 'school') html = S.me ? await adviserView(r[1]) : signinView('c/' + r[1] + '/school');
+    else if (r[0] === 'c' && r[2] === 'school') html = S.me ? await adviserView(r[1], r[3] || '') : signinView('c/' + r.slice(1).join('/'), 'school');
     else if (r[0] === 'c') html = await contestView(r[1]);
-    else if (r[0] === 'host') html = S.me ? await hostView(r[1]) : signinView('host/' + r[1]);
+    else if (r[0] === 'host') html = S.me ? await hostView(r[1]) : signinView('host/' + r[1], 'manager');
     else html = page('', '<p>That page was not found. <a href="#/">Go to the front page.</a></p>');
   } catch (e) { html = page('', `<div class="card warn"><p>${esc(e.message)}</p><p><a href="#/">Front page</a></p></div>`); }
   if (tok !== renderTok) return;
@@ -52,21 +58,43 @@ function setupView() {
     <li>Redeploy: <b>Deployments</b>, the newest one, <b>⋯ › Redeploy</b>.</li></ol>
     <p class="muted">Then refresh this page.</p></section>`);
 }
+const ROLES = {
+  manager: { next: 'manage', title: 'Contest manager sign-in', who: 'Contest managers', what: 'Set up contests, invite schools and judges, release entries to judges and post results.' },
+  school: { next: 'schools', title: 'School sign-in', who: 'Schools', what: 'Register, enter students\' work, pay invoices and see results and judges\' comments.' },
+  judge: { next: 'judging', title: 'Judge sign-in', who: 'Judges', what: 'Sign up to judge and judge the contests you\'re given, on any device.' }
+};
+const statusWord = s => ({ registration: 'Registration open', window: 'Contest window open', over: 'Finished', closed: 'Registration closed' }[s] || '');
+const ccard = (c, href) => `<a class="ccard" href="${href || '#/c/' + esc(c.slug)}"><b>${esc(c.name)}</b><span>${esc(c.host || '')}</span><span class="muted">Contest window ${esc(L.niceDate(c.dates.windowStart))} to ${esc(L.niceDate(c.dates.windowEnd))}</span><span class="tag ${c.status}">${statusWord(c.status)}</span></a>`;
 async function homeView() {
-  const list = await Api.call('contests'), me = S.me;
-  const card = c => `<a class="ccard" href="#/c/${esc(c.slug)}"><b>${esc(c.name)}</b><span>${esc(c.host || '')}</span><span class="muted">Contest window ${esc(L.niceDate(c.dates.windowStart))} to ${esc(L.niceDate(c.dates.windowEnd))}</span><span class="tag ${c.status}">${{ registration: 'Registration open', window: 'Contest window open', over: 'Finished', closed: 'Registration closed' }[c.status]}</span></a>`;
-  const mine = me ? `<section class="card"><h2>Your contests</h2>
-      ${me.hosting.length ? `<h3>Hosting</h3><ul class="plain">${me.hosting.map(c => `<li><a href="#/host/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul>` : ''}
-      ${me.entered.length ? `<h3>Your school is entered in</h3><ul class="plain">${me.entered.map(c => `<li><a href="#/c/${esc(c.slug)}/school">${esc(c.name)}</a></li>`).join('')}</ul>` : ''}
-      <p><a class="btn" href="#/new">Host a new contest</a> <a class="btn" href="#/library">Your library</a></p></section>` : '';
-  const groups = Object.entries(T.ORGS).filter(([k]) => k !== 'meet').map(([, n]) => n);
-  return page('', `<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, write, upload, judge and post results in one place. Students taking a timed contest: <a href="#/go">enter your join code</a>.</p></section>
-    ${mine}
-    <section><h2>Open contests</h2>${list.length ? `<div class="cgrid">${list.map(card).join('')}</div>` : '<p class="muted">No contests are listed yet.</p>'}</section>
+  const list = await Api.call('contests'), me = S.me, groups = Object.entries(T.ORGS).filter(([k]) => k !== 'meet').map(([, n]) => n);
+  const n = k => me ? (me[k] || []).length : 0;
+  const door = (role, href, btn, count) => `<a class="door" href="${href}"><b>${ROLES[role].who}</b><span>${ROLES[role].what}</span>${count ? `<span class="muted">${count}</span>` : ''}<span class="btn${role === 'manager' ? ' primary' : ''}">${btn}</span></a>`;
+  const doors = me
+    ? door('manager', '#/manage', 'Manage contests', n('hosting') ? plural(n('hosting'), 'contest') + ' you manage' : '') + door('school', '#/schools', 'Your school', n('entered') ? 'Entered in ' + plural(n('entered'), 'contest') : '') + door('judge', '#/judging', 'Judging', n('judging') ? 'Judging ' + plural(n('judging'), 'contest') : '')
+    : door('manager', '#/signin/manager', 'Manager sign-in') + door('school', '#/signin/school', 'School sign-in') + door('judge', '#/signin/judge', 'Judge sign-in');
+  return page('', `<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, enter, judge and post results in one place.${me ? ` Signed in as ${esc(me.email)}.` : ''}</p></section>
+    <div class="doors">${doors}<a class="door" href="#/go"><b>Students</b><span>Taking a timed contest? Type the join code your adviser gives you.</span><span class="btn">Enter a join code</span></a></div>
+    <section><h2>Open contests</h2>${list.length ? `<div class="cgrid">${list.map(c => ccard(c)).join('')}</div>` : '<p class="muted">No contests are listed yet.</p>'}</section>
     <section class="card"><h2>Run your contest here</h2><p>Ready-made formats for ${esc(groups.slice(0, -1).join(', '))} and ${esc(groups[groups.length - 1])}, plus virtual meets: ${TPL().filter(t => t.key !== 'blank').length} contests in all, with their categories and entry rules filled in.</p>
-      <p>${me ? '<a class="btn" href="#/new">See the formats</a>' : '<a href="#/signin">Sign in</a> to host one. Meet Manager accounts work here too.'}</p></section>`);
+      <p><a class="btn" href="${me ? '#/new' : '#/signin/manager'}">${me ? 'See the formats' : 'Sign in to host one'}</a></p></section>`);
 }
-
+/* Contest managers: every contest you run, and a way to start one. */
+function manageView() {
+  const me = S.me, list = me.hosting || [];
+  return page('Manage contests', `<section class="card"><h1>Contests you manage</h1>
+    ${list.length ? `<ul class="biglist">${list.map(c => `<li><a href="#/host/${esc(c.slug)}"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : ''}<span class="go">Open</span></a></li>`).join('')}</ul>` : '<p class="muted">You aren\'t managing a contest yet.</p>'}
+    <p><a class="btn primary" href="#/new">Host a new contest</a> <a class="btn" href="#/new">Try a test meet</a></p>
+    ${me.admin ? '<p class="muted small">You\'re a site manager, so every contest on the site is listed.</p>' : '<p class="muted small">A co-host? Ask the contest\'s manager to add your email under Setup › Co-hosts.</p>'}</section>`);
+}
+/* Schools: contests your school is in, and ones taking registrations. */
+async function schoolsView() {
+  const me = S.me, list = await Api.call('contests'), mine = me.entered || [], ids = new Set(mine.map(c => c.id));
+  const openReg = list.filter(c => !ids.has(c.id) && L.regOpen(c, Api.now()));
+  return page('Your school', `<section class="card"><h1>Your school</h1>
+    ${mine.length ? `<h2>Entered</h2><ul class="biglist">${mine.map(c => `<li><a href="#/c/${esc(c.slug)}/school"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : ''}<span class="go">Open</span></a></li>`).join('')}</ul>` : '<p class="muted">Your school isn\'t entered in a contest yet.</p>'}
+    <p><a class="btn" href="#/library">Your library</a> <span class="muted small">Keep students' photos, designs and publications here all year.</span></p></section>
+    ${openReg.length ? `<section><h2>Taking registrations</h2><div class="cgrid">${openReg.map(c => ccard(c, '#/c/' + esc(c.slug) + '/school')).join('')}</div></section>` : ''}`);
+}
 async function contestView(slug) {
   const c = S.data.pub = await Api.call('contest', { c: slug });
   const d = c.dates, byArea = a => c.cats.filter(x => x.area === a);
@@ -96,10 +124,11 @@ function catFacts(x, c) {
   return f;
 }
 
-function signinView(next) {
-  const mode = S.ui.signMode || 'in';
-  return page('Sign in', `<section class="card narrow"><h1>${mode === 'up' ? 'Create an account' : 'Sign in'}</h1>
-    <p class="muted">Advisers, hosts and judges sign in. Students don't need accounts; they join timed contests with a code. Meet Manager accounts work here too.</p>
+function signinView(next, role) {
+  const mode = S.ui.signMode || 'in', R0 = ROLES[role];
+  const pick = R0 ? '' : `<div class="rolepick">${Object.entries(ROLES).map(([k, x]) => `<a class="btn" href="#/signin/${k}">${x.who}</a>`).join('')}</div>`;
+  return page('Sign in', `<section class="card narrow"><h1>${mode === 'up' ? 'Create an account' + (R0 ? ': ' + R0.who.toLowerCase() : '') : R0 ? R0.title : 'Sign in'}</h1>
+    <p class="muted">${R0 ? esc(R0.what) + ' ' : ''}One account works for managing, schools and judging. Meet Manager accounts work here too. Students don't need accounts.</p>${mode === 'in' && !R0 ? '<p class="small muted">Signing in as a contest manager, a school or a judge? Pick one to land in the right place:</p>' + pick : ''}
     <form data-form="${mode === 'up' ? 'signUp' : 'signIn'}" data-next="${esc(next || '')}">
       ${mode === 'up' ? field('Your name', inp('name', '', 'required autocomplete="name"')) : ''}
       ${field('Email', inp('email', '', 'type="email" required autocomplete="email"'))}
@@ -167,7 +196,7 @@ document.addEventListener('submit', async e => {
   finally { if (b && document.contains(b)) b.disabled = false; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) ACT.askNo(); });
-window.addEventListener('hashchange', () => { S.ui.page = null; S.data.jc = null; render(); });
+window.addEventListener('hashchange', () => { S.ui.page = null; S.data.jc = null; S.ui.reload = true; render(); });
 
 /* ----- public results with a gallery of winning photos and designs ----- */
 async function resultsView(slug) {

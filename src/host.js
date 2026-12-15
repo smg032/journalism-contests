@@ -4,11 +4,13 @@ async function hostView(slug) {
   if (!S.data.host || S.data.hostSlug !== slug || S.ui.reload) { S.data.host = await Api.call('hostLoad', { c: slug }); S.data.hostSlug = slug; S.ui.reload = false; S.ui.draft = null; }
   const H = S.data.host, t = S.ui.htab || 'setup';
   const body = await { setup: hostSetup, cats: hostCats, prompts: hostPrompts, schools: hostSchools, entries: hostEntries, judges: hostJudges, results: hostResults, messages: hostMessages }[t](H);
-  const testBar = H.rec.test ? `<div class="status closed testbar">This is a test meet; only you can see it. Try it as a school on <a href="#/c/${esc(H.rec.slug)}/school">your test school's page</a>, or as a judge on <a href="#/c/${esc(H.rec.slug)}/judge">the judging page</a>. <button class="link bad" data-act="delTest">Delete this test meet</button></div>` : '';
+  const testBar = H.rec.test ? `<div class="status closed testbar">This is a test meet; only you can see it. Try it as a school on <a href="#/c/${esc(H.rec.slug)}/school">your test school's page</a>, or as a judge on <a href="#/c/${esc(H.rec.slug)}/judge">the judging page</a>. Judges, you included, see no entries until you release them on the Judges tab. <button class="link bad" data-act="delTest">Delete this test meet</button></div>` : '';
   return page(`<a href="#/c/${esc(H.rec.slug)}">${esc(H.config.name)}</a> · Host`, `
-    ${testBar}<nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>${body}`);
+    ${testBar}<nav class="tabs">${HTABS.map(([k, l]) => `<button class="tab${k === t ? ' on' : ''}" data-act="htab" data-k="${k}">${l}</button>`).join('')}</nav>
+    <label class="tabsel"><span>Section</span><select data-chg="htabSel" aria-label="Section">${HTABS.map(([k, l]) => opt(k, l, t)).join('')}</select></label>${body}`);
 }
 ACT.htab = el => { S.ui.htab = el.dataset.k; S.ui.draft = null; S.ui.jreload = true; render(); };
+CHG.htabSel = el => ACT.htab({ dataset: { k: el.value } });
 const draftCfg = () => (S.ui.draft = S.ui.draft || clone(S.data.host.config));
 
 function hostSetup(H) {
@@ -178,41 +180,88 @@ async function hostJudges(H) {
   const G = S.data.hj = S.data.hj && !S.ui.jreload ? S.data.hj : await Api.call('judgingLoad', { c: H.rec.id }); S.ui.jreload = false;
   const J = G.J, link = `${location.origin}/#/c/${H.rec.slug}/judge`, two = L.twoRounds(G.method), byId = Object.fromEntries(G.judges.map(j => [j.id, j]));
   const school = id => (G.schools.find(s => s.id === id) || {}).school || '';
-  const jrow = j => `<tr><td><b>${esc(j.name)}</b><br><span class="muted">${esc(j.email)}${j.phone ? ' · ' + esc(j.phone) : ''}</span>${j.bio ? `<br><span class="small">${esc(j.bio)}</span>` : ''}</td>
+  const approved = G.judges.filter(j => j.status === 'approved'), pending = G.judges.length - approved.length;
+  const work = G.cats.filter(c => c.entries || c.judges.length), assigned = work.filter(c => c.judges.length), released = assigned.filter(c => c.toJudges), waiting = assigned.filter(c => !c.toJudges);
+  const subs = assigned.flatMap(c => c.judges.map(id => c.sub[id] || {})), turned = subs.filter(x => x.submitted).length;
+  const myCats = id => G.cats.filter(c => c.judges.includes(id) || c.tiebreak.includes(id));
+  const step = (n, done, title, line) => `<li class="${done ? 'done' : ''}"><span class="n">${done ? '✓' : n}</span><div><b>${title}</b><br><span class="muted">${line}</span></div></li>`;
+  const steps = `<section class="card"><h2>Judging</h2><ol class="steps">
+    ${step(1, approved.length > 0, 'Judges sign up', `${plural(approved.length, 'judge')} approved${pending ? `, <b>${pending} waiting for you</b>` : ''}`)}
+    ${step(2, work.length > 0 && assigned.length === work.length, 'Assign contests', `${assigned.length} of ${plural(work.length, 'contest')} with entries have judges`)}
+    ${step(3, assigned.length > 0 && !waiting.length, 'Release entries to judges', assigned.length ? `${released.length} of ${assigned.length} assigned released. Judges see nothing until you release.` : 'Assign judges first.')}
+    ${step(4, subs.length > 0 && turned === subs.length, 'Judges turn in', subs.length ? `${turned} of ${subs.length} turned in` : '—')}</ol></section>`;
+  const jrow = j => { const mine = myCats(j.id), open = mine.filter(c => !c.final && !(c.sub[j.id] || {}).submitted);
+    return `<tr><td><b>${esc(j.name)}</b><br><span class="muted">${esc(j.email)}${j.phone ? ' · ' + esc(j.phone) : ''}</span>${j.bio ? `<br><span class="small">${esc(j.bio)}</span>` : ''}</td>
     <td>${(j.affil || []).map(school).filter(Boolean).map(esc).join(', ') || '<span class="muted">None</span>'}${j.affilText ? `<br><span class="muted">${esc(j.affilText)}</span>` : ''}
       <details><summary class="link">Edit ties</summary><div class="checks">${G.schools.map(s => `<label class="check"><input type="checkbox" data-chg="jAffil" data-id="${j.id}" value="${s.id}"${(j.affil || []).includes(s.id) ? ' checked' : ''}> ${esc(s.school)}</label>`).join('')}</div></details></td>
-    <td>${(j.areas || []).length ? j.areas.map(a => esc(L.AREAS[a])).join(', ') : 'Anything'}</td><td>${j.load}</td>
+    <td>${(j.areas || []).length ? j.areas.map(a => esc(L.AREAS[a])).join(', ') : 'Anything'}</td><td>${mine.length ? plural(mine.length, 'contest') + `<br><span class="muted">${j.load} entries</span>` : '<span class="muted">None</span>'}</td>
     <td>${j.signed ? `<button class="link" data-act="openProof" data-path="${esc(j.signed.path)}">Signed</button>` : J.agreement.length ? '<span class="muted">Not yet</span>' : '—'}</td>
-    <td>${j.status === 'approved' ? '<span class="ok">Approved</span>' : `<button class="btn small primary" data-act="jApprove" data-id="${j.id}">Approve</button>`} <button class="link bad" data-act="jRemove" data-id="${j.id}">Remove</button></td></tr>`;
-  const approved = G.judges.filter(j => j.status === 'approved');
-  const crow = c => {
-    const chips = c.judges.map(id => byId[id] ? `<span class="chip">${esc(byId[id].name)}${c.sub[id] ? ` <span class="muted">${c.sub[id].done}/${c.sub[id].of}</span>${c.sub[id].submitted ? ' <b class="ok">✓</b>' : ''}` : ''}<button class="x" data-act="jUnassign" data-cat="${c.id}" data-id="${id}" aria-label="Take ${esc(byId[id].name)} off ${esc(c.name)}">×</button></span>` : '').join('');
-    const tb = c.tiebreak.map(id => byId[id] ? `<span class="chip tb">${esc(byId[id].name)} (tiebreak)<button class="x" data-act="jUntie" data-cat="${c.id}" data-id="${id}" aria-label="Remove tiebreaker">×</button></span>` : '').join('');
+    <td>${j.status === 'approved' ? '<span class="ok">Approved</span>' : `<button class="btn small primary" data-act="jApprove" data-id="${j.id}">Approve</button>`}
+      ${open.length ? `<br><button class="link" data-act="jMove" data-id="${j.id}">Reassign their work</button>` : ''}<br><button class="link bad" data-act="jRemove" data-id="${j.id}">Remove</button></td></tr>`; };
+  const acard = c => {
+    const chip = (id, tb) => { const j = byId[id]; if (!j) return ''; const x = c.sub[id] || {};
+      return `<span class="chip${tb ? ' tb' : ''}">${esc(j.name)}${tb ? ' (tiebreak)' : ''} <span class="muted">${x.of != null ? `${x.done}/${x.of}` : ''}</span>${x.submitted ? ' <b class="ok">✓</b>' : ''}${!c.final && !x.submitted ? `<button class="link small" data-act="jMove" data-id="${id}" data-cat="${c.id}">Reassign</button>` : ''}<button class="x" data-act="${tb ? 'jUntie' : 'jUnassign'}" data-cat="${c.id}" data-id="${id}" aria-label="Take ${esc(j.name)} off ${esc(c.name)}">×</button></span>`; };
+    const free = approved.filter(j => !c.judges.includes(j.id) && !c.tiebreak.includes(j.id));
     const reopen = Object.entries(c.sub).filter(([, x]) => x.submitted).map(([id]) => `<button class="link" data-act="jReopen" data-cat="${c.id}" data-id="${id}">Reopen for ${esc((byId[id] || {}).name || 'judge')}</button>`).join(' ');
     const files = Object.entries(c.sub).flatMap(([id, x]) => (x.files || []).map(f => `<button class="link" data-act="openProof" data-path="${esc(f.path)}">${esc((byId[id] || {}).name || '')}: ${esc(f.name)}</button>`)).join(' ');
-    return `<tr><td><b>${esc(c.name)}</b><br><span class="muted">${plural(c.entries, 'entry', 'entries')}${c.held ? `, ${c.held} held for payment` : ''}${c.round > 1 ? ' · finals' : ''}${c.final ? ' · final' : ''}</span></td>
-      <td>${inp('need', c.need, `type="number" min="1" max="9" class="num" data-chg="jNeed" data-cat="${c.id}" aria-label="Judges per entry for ${esc(c.name)}"`)}</td><td>${c.entries ? (c.uncovered ? `<span class="bad">${c.uncovered} need${c.uncovered === 1 ? 's' : ''} a judge</span>` : '<span class="ok">Covered</span>') : '—'}</td>
-      <td>${chips}${tb}<div class="row tight"><select data-chg="jAssign" data-cat="${c.id}" aria-label="Add a judge to ${esc(c.name)}">${opt('', 'Add a judge…', '')}${approved.filter(j => !c.judges.includes(j.id) && !c.tiebreak.includes(j.id)).map(j => opt(j.id, j.name + ((j.areas || []).length && !j.areas.includes(c.area) ? ' (other area)' : ''), '')).join('')}</select>
-        ${two ? `<select data-chg="jTie" data-cat="${c.id}" aria-label="Add a tiebreaker">${opt('', 'Add a tiebreaker…', '')}${approved.filter(j => !c.judges.includes(j.id) && !c.tiebreak.includes(j.id)).map(j => opt(j.id, j.name, '')).join('')}</select>` : ''}</div>${reopen ? `<div>${reopen}</div>` : ''}${files ? `<div class="small">Uploads: ${files}</div>` : ''}</td>
-      <td>${inp('cdl', c.deadline, `type="date" data-chg="jCatDl" data-cat="${c.id}" aria-label="Deadline for ${esc(c.name)}"`)}</td></tr>`;
+    const rel = !c.judges.length ? '<span class="tag">No judges yet</span>' : c.toJudges ? `<span class="tag window">Released to judges</span> <button class="link small" data-act="jRelease" data-cat="${c.id}" data-on="0">Pull back</button>` : `<span class="tag">Not released</span> <button class="btn small primary" data-act="jRelease" data-cat="${c.id}" data-on="1">Release to judges</button>`;
+    return `<div class="acard"><div class="row"><div class="grow"><b>${esc(c.name)}</b><br><span class="muted">${plural(c.entries, 'entry', 'entries')}${c.held ? `, ${c.held} held for payment` : ''}${c.round > 1 ? ' · finals' : ''}${c.final ? ' · final' : ''} · ${c.entries ? (c.uncovered ? `<span class="bad">${c.uncovered} need${c.uncovered === 1 ? 's' : ''} a judge</span>` : '<span class="ok">every entry covered</span>') : 'no entries yet'}</span></div><div>${rel}</div></div>
+      <div class="chips">${c.judges.map(id => chip(id)).join('')}${c.tiebreak.map(id => chip(id, true)).join('')}</div>
+      <div class="row tight wrap">${free.length ? `<select data-chg="jAssign" data-cat="${c.id}" aria-label="Add a judge to ${esc(c.name)}">${opt('', 'Add a judge…', '')}${free.map(j => opt(j.id, j.name + ((j.areas || []).length && !j.areas.includes(c.area) ? ' (other area)' : ''), '')).join('')}</select>` : ''}
+        ${two && free.length ? `<select data-chg="jTie" data-cat="${c.id}" aria-label="Add a tiebreaker">${opt('', 'Add a tiebreaker…', '')}${free.map(j => opt(j.id, j.name, '')).join('')}</select>` : ''}
+        <label class="mini">Judges per entry ${inp('need', c.need, `type="number" min="1" max="9" class="num" data-chg="jNeed" data-cat="${c.id}" aria-label="Judges per entry for ${esc(c.name)}"`)}</label>
+        <label class="mini">Due ${inp('cdl', c.deadline, `type="date" data-chg="jCatDl" data-cat="${c.id}" aria-label="Deadline for ${esc(c.name)}"`)}</label></div>
+      ${reopen ? `<div class="small">${reopen}</div>` : ''}${files ? `<div class="small">Uploads: ${files}</div>` : ''}</div>`;
   };
-  return `<section class="card"><h2>Judges</h2>
-    <p>Send judges this link to sign up: <code>${esc(link)}</code> <button class="btn small" data-act="copyLink" data-k="${esc(link)}">Copy</button></p>
+  return steps + `<section class="card"><h2>${plural(G.judges.length, 'judge')}</h2>
+    <p>Send judges this sign-up link: <code>${esc(link)}</code> <button class="btn small" data-act="copyLink" data-k="${esc(link)}">Copy</button></p>
+    <div class="scroll"><table class="grid"><thead><tr><th>Judge</th><th>Ties to schools</th><th>Can judge</th><th>Assigned</th><th>Agreement</th><th></th></tr></thead><tbody>${G.judges.map(jrow).join('') || '<tr><td colspan="6" class="muted">No judges yet. Share the sign-up link or add one below.</td></tr>'}</tbody></table></div>
+    <form class="row" data-form="jAdd">${inp('email', '', 'type="email" placeholder="Judge\'s email" required aria-label="Judge email"')}${inp('name', '', 'placeholder="Name" aria-label="Judge name"')}<button class="btn">Add judge</button></form></section>
+    <section class="card"><div class="row"><h2 class="grow">Assign and release</h2><button class="btn" data-act="jAuto">Assign judges automatically</button>${waiting.length ? `<button class="btn primary" data-act="jReleaseAll">Release ${plural(waiting.length, 'contest')} to judges</button>` : ''}</div>
+    <p class="muted">Assigning decides who judges what; judges can't see any entries until you release them. Judges never see entries from schools they're tied to. ${two ? 'A tiebreaker sees only the entries the first judges split on. ' : ''}If a judge doesn't follow through, use Reassign to hand their contests to someone else.</p>
+    ${work.length ? work.map(acard).join('') : '<p class="muted">No entries yet.</p>'}</section>
+    <details class="card" id="jset"${S.ui.jsetOpen || !(J.agreement.length || J.deadline) ? ' open' : ''}><summary><h2 class="inline">Judging settings and agreement</h2></summary>
     <form data-form="jSettings"><div class="grid3">${field('Judging due', inp('deadline', J.deadline, 'type="date"'))}${field('Signed agreement due', inp('agreementDue', J.agreementDue, 'type="date"'))}
-      ${field('Judges\' comments go to schools', `<select name="feedback">${opt('with-results', 'With the results', J.feedback)}${opt('never', 'Never (hosts only)', J.feedback)}</select>`)}</div>
+      ${field('Judges\' comments go to schools', `<select name="feedback">${opt('with-results', 'With the results', J.feedback)}${opt('never', 'Never (managers only)', J.feedback)}</select>`)}</div>
       <label class="check"><input type="checkbox" name="autoApprove"${J.autoApprove ? ' checked' : ''}> Approve judges as soon as they sign up</label>
       ${field('Comment library', `<textarea name="library" rows="5" placeholder="One comment per line">${esc((J.library || []).join('\n'))}</textarea>`, 'Judges click or drag these onto an entry or a photo.')}
       <button class="btn primary">Save judging settings</button></form>
     <h3>Judge agreement</h3><p class="muted">Upload the agreement or contract judges must sign. They download it, sign it and upload it back.</p>
     <ul class="plain">${J.agreement.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a> <button class="link bad" data-act="agrDel" data-path="${esc(f.path)}">Remove</button></li>`).join('') || '<li class="muted">None yet</li>'}</ul>
-    <label class="btn file">Upload agreement<input type="file" accept="application/pdf,image/*,.doc,.docx" data-chg="agrFile" hidden></label></section>
-    <section class="card"><h2>${plural(G.judges.length, 'judge')}</h2>
-    <div class="scroll"><table class="grid"><thead><tr><th>Judge</th><th>Ties to schools</th><th>Can judge</th><th>Entries</th><th>Agreement</th><th></th></tr></thead><tbody>${G.judges.map(jrow).join('') || '<tr><td colspan="6" class="muted">No judges yet. Share the sign-up link or add one below.</td></tr>'}</tbody></table></div>
-    <form class="row" data-form="jAdd">${inp('email', '', 'type="email" placeholder="Judge\'s email" required aria-label="Judge email"')}${inp('name', '', 'placeholder="Name" aria-label="Judge name"')}<button class="btn">Add judge</button></form></section>
-    <section class="card"><div class="row"><h2 class="grow">Assignments</h2><button class="btn primary" data-act="jAuto">Assign judges automatically</button></div>
-    <p class="muted">Judges never see entries from schools they're tied to. ${two ? 'A tiebreaker sees only the entries the first judges split on.' : ''} Assigning automatically fills each contest until every entry has enough judges, spreading the work evenly.</p>
-    <div class="scroll"><table class="grid"><thead><tr><th>Contest</th><th>Judges per entry</th><th>Coverage</th><th>Judges</th><th>Due</th></tr></thead><tbody>${G.cats.filter(c => c.entries || c.judges.length).map(crow).join('') || '<tr><td colspan="5" class="muted">No entries yet.</td></tr>'}</tbody></table></div></section>`;
+    <label class="btn file">Upload agreement<input type="file" accept="application/pdf,image/*,.doc,.docx" data-chg="agrFile" hidden></label></details>`;
 }
+ACT.jRelease = async el => { const on = el.dataset.on === '1', r = await Api.call('releaseToJudges', { c: S.data.host.rec.id, cats: [el.dataset.cat], on }); toast(on ? `Released. ${plural(r.judges, 'judge')} can start${r.mailed ? ' and were emailed' : ''}.` : 'Pulled back. Judges can\'t see these entries now.'); S.ui.jreload = true; render(); };
+ACT.jReleaseAll = async () => {
+  const G = S.data.hj, w = G.cats.filter(c => c.judges.length && !c.toJudges), short = w.filter(c => c.uncovered);
+  if (!(await ask(`Release ${plural(w.length, 'contest')} to judges? Their judges can see and judge the entries right away.${short.length ? ` ${plural(short.length, 'contest')} still ${short.length === 1 ? 'has' : 'have'} entries with no judge: ${short.map(c => c.name).join(', ')}.` : ''}`, 'Release'))) return;
+  const r = await Api.call('releaseToJudges', { c: S.data.host.rec.id, cats: 'all', on: true }); toast(`Released ${plural(r.changed, 'contest')} to ${plural(r.judges, 'judge')}${r.mailed ? '; they were emailed' : ''}.`); S.ui.jreload = true; render();
+};
+/* Reassign: pick who takes over each of a judge's unfinished contests. */
+ACT.jMove = el => {
+  const G = S.data.hj, from = G.judges.find(j => j.id === el.dataset.id), only = el.dataset.cat || '';
+  const cats = G.cats.filter(c => (c.judges.includes(from.id) || c.tiebreak.includes(from.id)) && !c.final && (only ? c.id === only : !(c.sub[from.id] || {}).submitted));
+  const load = {}; for (const j of G.judges) load[j.id] = j.load || 0;
+  const others = c => c.judges.filter(id => id !== from.id).length;
+  const pickFor = c => G.judges.filter(j => j.status === 'approved' && j.id !== from.id && !c.judges.includes(j.id) && !c.tiebreak.includes(j.id)).sort((a, b) => ((a.areas || []).length && !a.areas.includes(c.area)) - ((b.areas || []).length && !b.areas.includes(c.area)) || load[a.id] - load[b.id]);
+  const rows = cats.map(c => { const x = c.sub[from.id] || {}, cand = pickFor(c);
+    return `<div class="mvrow"><label class="check"><input type="checkbox" name="mv" value="${c.id}" checked> <b>${esc(c.name)}</b> <span class="muted">${x.of != null ? `${x.done} of ${x.of} decided` : ''}${x.submitted ? ', turned in' : ''}</span></label>
+      ${cand.length || others(c) ? `<select name="to_${c.id}" aria-label="New judge for ${esc(c.name)}">${cand.map(j => opt(j.id, `${j.name} (${j.load} entries now)`, cand.length ? cand[0].id : 'none')).join('')}${others(c) ? opt('none', `No one new: just take ${from.name} off (${plural(others(c), 'other judge')} already on it)`, cand.length ? cand[0].id : 'none') : ''}</select>` : '<span class="bad small">No other approved judge is free for this contest. Add one first.</span>'}</div>`; }).join('');
+  modal(`<form data-form="jMoveGo" data-from="${from.id}"><h2>Reassign ${esc(from.name)}'s work</h2>
+    <p class="muted">Pick who takes over. ${esc(from.name)} comes off these contests and stops seeing their entries.</p>${rows || '<p>Nothing left to move.</p>'}
+    <label class="check"><input type="checkbox" name="carry" checked> Give the new judge ${esc(from.name)}'s decisions as a head start, so they only finish what's left</label>
+    ${field('New due date (optional)', inp('deadline', '', 'type="date"'))}
+    <div class="row end"><button type="button" class="btn" data-act="askNo">Cancel</button><button class="btn primary"${rows ? '' : ' disabled'}>Reassign</button></div></form>`);
+  S._ask = () => {};
+};
+FORM.jMoveGo = async f => {
+  const from = () => (S.data.hj.judges.find(j => j.id === f.dataset.from) || {}).name || 'The judge';
+  const moves = $$('input[name=mv]:checked', f).map(x => ({ cat: x.value, to: (f.querySelector(`[name="to_${x.value}"]`) || {}).value })).filter(m => m.to);
+  if (!moves.length) { toast('Check at least one contest with a judge to take it.'); return; }
+  const r = await Api.call('reassignJudge', { c: S.data.host.rec.id, from: f.dataset.from, moves, carry: f.querySelector('[name=carry]').checked, deadline: f.querySelector('[name=deadline]').value });
+  closeModal();
+  const msg = r.moved.map(m => m.off ? `${from(m)} taken off ${m.name}` : `${m.name} → ${m.to}${m.carried ? ` (${m.carried} decisions carried over)` : ''}${m.blocked ? `; ${m.blocked} entries are from schools ${m.to} is tied to and need another judge` : ''}${m.released ? '' : '; not released yet'}`).join('. ');
+  toast('Reassigned: ' + msg + '.', r.moved.some(m => m.blocked) ? 'bad' : '', 10000); S.ui.jreload = true; render();
+};
 const jre = async p => { await p; S.ui.jreload = true; render(); };
 ACT.copyLink = async el => { try { await navigator.clipboard.writeText(el.dataset.k); toast('Link copied.'); } catch (e) { toast(el.dataset.k); } };
 FORM.jSettings = async (f, d) => { await Api.call('judgingSave', { c: S.data.host.rec.id, settings: { deadline: d.deadline, agreementDue: d.agreementDue, feedback: d.feedback, autoApprove: !!d.autoApprove, library: d.library } }); toast('Judging settings saved.'); S.ui.jreload = true; render(); };
@@ -229,7 +278,8 @@ CHG.jNeed = el => jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: el.dat
 CHG.jCatDl = el => jre(Api.call('assignSet', { c: S.data.host.rec.id, cat: el.dataset.cat, deadline: el.value }));
 ACT.jReopen = el => jre(Api.call('reopenJudge', { c: S.data.host.rec.id, cat: el.dataset.cat, judge: el.dataset.id }));
 ACT.jAuto = async () => { const r = await Api.call('autoAssign', { c: S.data.host.rec.id }); toast(`Added ${plural(r.added, 'assignment')}.${r.short.length ? ' Still short: ' + r.short.join('; ') : ''}`, r.short.length ? 'bad' : '', 9000); S.ui.jreload = true; render(); };
-CHG.agrFile = async el => { const f = el.files[0]; if (!f) return; toast('Uploading…'); await uploadFile(f, { c: S.data.host.rec.id, kind: 'agreement' }); S.ui.jreload = true; toast('Agreement uploaded.'); render(); };
+document.addEventListener('toggle', e => { if (e.target.id === 'jset') S.ui.jsetOpen = e.target.open; }, true);
+CHG.agrFile = async el => { const f = el.files[0]; if (!f) return; S.ui.jsetOpen = true; toast('Uploading…'); await uploadFile(f, { c: S.data.host.rec.id, kind: 'agreement' }); S.ui.jreload = true; toast('Agreement uploaded.'); render(); };
 ACT.agrDel = el => jre(Api.call('judgingSave', { c: S.data.host.rec.id, settings: { removeAgreement: el.dataset.path } }));
 
 /* ----- results: combine the judges' marks, approve, release ----- */

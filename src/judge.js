@@ -1,4 +1,13 @@
 /* ---------- Judges: sign up, agreement, assignments, and the blind judging screen ---------- */
+/* Every contest you judge, plus contests looking for judges. */
+async function judgingView() {
+  const me = S.me, list = await Api.call('contests'), mine = me.judging || [], ids = new Set(mine.map(c => c.id));
+  const want = list.filter(c => !ids.has(c.id) && c.status !== 'over');
+  return page('Judging', `<section class="card"><h1>Judging</h1>
+    ${mine.length ? `<ul class="biglist">${mine.map(c => `<li><a href="#/c/${esc(c.slug)}/judge"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : ''}<span class="muted">${c.status === 'approved' ? 'Approved' : 'Waiting for the manager to approve you'}</span><span class="go">Open</span></a></li>`).join('')}</ul>` : '<p class="muted">You aren\'t judging a contest yet. Sign up for one below, or use the link the contest manager sent you.</p>'}
+    <p class="muted small">You'll see entries once the contest manager assigns you and releases them to judges. Judging is blind: contestant numbers only, never names or schools.</p></section>
+    ${want.length ? `<section><h2>Contests looking for judges</h2><div class="cgrid">${want.map(c => ccard(c, '#/c/' + esc(c.slug) + '/judge')).join('')}</div></section>` : ''}`);
+}
 async function judgeHomeView(slug) {
   const H = S.data.jh = await Api.call('judgeHome', { c: slug }), c = H.contest, j = H.judge;
   const crumb = `<a href="#/c/${esc(c.slug)}">${esc(c.name)}</a> · Judges`;
@@ -16,12 +25,12 @@ async function judgeHomeView(slug) {
     <div class="row">${H.agreement.map(f => `<a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">Download ${esc(f.name)}</a>`).join('')}
     <label class="btn file">${j.signed ? 'Replace signed copy' : 'Upload signed copy'}<input type="file" accept="application/pdf,image/*" data-chg="jSigned" hidden></label></div>
     ${j.signed ? `<p class="ok">Signed copy received: ${esc(j.signed.name)}</p>` : '<p class="muted">Not uploaded yet.</p>'}</section>` : '';
-  const list = (H.cats || []).map(x => `<tr><td><a href="#/c/${esc(c.slug)}/judge/${esc(x.id)}">${esc(x.name)}</a>${x.tiebreak ? ' <span class="tag">tiebreaker</span>' : ''}${x.round > 1 ? ' <span class="tag">finals</span>' : ''}</td>
-    <td>${x.done} of ${x.count}</td><td>${x.deadline ? esc(L.niceDate(x.deadline)) : '—'}</td><td>${x.final ? 'Final' : x.submitted ? '<span class="ok">Turned in</span>' : x.count ? 'In progress' : 'Nothing yet'}</td></tr>`).join('');
+  const list = (H.cats || []).map(x => `<li class="jcat${x.released ? '' : ' wait'}">${x.released ? `<a href="#/c/${esc(c.slug)}/judge/${esc(x.id)}">` : '<div>'}<b>${esc(x.name)}</b>${x.tiebreak ? ' <span class="tag">tiebreaker</span>' : ''}${x.round > 1 ? ' <span class="tag">finals</span>' : ''}
+    <span class="muted">${!x.released ? 'Assigned to you. Entries open when the contest manager releases them.' : x.final ? 'Final' : x.submitted ? '<span class="ok">Turned in</span>' : `${x.done} of ${x.count} decided`}${x.deadline ? ' · due ' + esc(L.niceDate(x.deadline)) : ''}</span>${x.released ? '<span class="go">Judge</span></a>' : '</div>'}</li>`).join('');
   return page(crumb, `<section class="card"><h1>Judging: ${esc(c.name)}</h1>
-    ${j.status !== 'approved' ? '<div class="status closed">Thanks for signing up. The host will approve you and assign contests.</div>' : H.deadline ? `<p>Judging is due <b>${esc(L.niceDate(H.deadline))}</b>.</p>` : ''}
+    ${j.status !== 'approved' ? '<div class="status closed">Thanks for signing up. The contest manager will approve you and assign contests.</div>' : H.deadline ? `<p>Judging is due <b>${esc(L.niceDate(H.deadline))}</b>.</p>` : ''}
     <p class="muted">Signed in as ${esc(j.email)}. <button class="link" data-act="jEditOn">Edit your profile and school ties</button></p></section>${ag}
-    ${j.status === 'approved' ? `<section class="card"><h2>Your contests</h2>${list ? `<table class="grid"><thead><tr><th>Contest</th><th>Decided</th><th>Due</th><th>Status</th></tr></thead><tbody>${list}</tbody></table>` : '<p class="muted">The host hasn\'t assigned you a contest yet.</p>'}</section>` : ''}`);
+    ${j.status === 'approved' ? `<section class="card"><h2>Your contests</h2>${list ? `<ul class="biglist jlistc">${list}</ul>` : '<p class="muted">The contest manager hasn\'t assigned you a contest yet.</p>'}</section>` : ''}`);
 }
 ACT.jEditOn = () => { S.ui.jEdit = true; render(); };
 ACT.jEditOff = () => { S.ui.jEdit = false; render(); };
@@ -37,6 +46,7 @@ const MODEWORDS = { thumb: 'Give each entry a thumbs up or down.', rate: 'Give e
 async function judgeCatView(slug, catId) {
   if (!S.data.jc || S.data.jcKey !== slug + '/' + catId || S.ui.reload) { S.data.jc = await Api.call('judgeCat', { c: slug, cat: catId }); S.data.jcKey = slug + '/' + catId; S.ui.reload = false; S.ui.ji = 0; S.ui.jsel = {}; }
   const J = S.data.jc, es = J.entries, i = Math.min(S.ui.ji || 0, Math.max(0, es.length - 1)), e = es[i];
+  if (J.waiting) return page(`<a href="#/c/${esc(slug)}/judge">Judging</a>`, `<section class="card"><h1>${esc(J.cat.name)}</h1><div class="status closed">You're assigned to this contest, but the contest manager hasn't released its entries to judges yet. You'll see them here as soon as they do.</div><p><a class="btn" href="#/c/${esc(slug)}/judge">Back to your contests</a></p></section>`);
   const done = es.filter(x => mDone(J, J.marks[x.row])).length, word = J.method === 'select' && J.mode === 'thumb' ? 'Finalist or not.' : MODEWORDS[J.mode];
   const head = `<section class="card jhead"><div class="row"><div class="grow"><h1>${esc(J.cat.name)}${J.round > 1 ? ' · finals' : ''}${J.tiebreak ? ' · tiebreaker' : ''}</h1>
       <p class="muted">${esc(word)} ${J.deadline ? `Due ${esc(L.niceDate(J.deadline))}.` : ''} ${done} of ${es.length} decided.${J.submitted ? ' <b class="ok">Turned in.</b>' : !J.open ? ' <b class="bad">Closed.</b>' : ''}</p></div>

@@ -30,15 +30,15 @@ const BASE = 'http://localhost:5180';
     const pg = await mk(); await signUp(pg, name, email);
     await pg.goto(BASE + '/#/c/' + slug + '/school'); await W(pg, 800);
     const r = await api(pg, 'saveReg', { c: made.id, reg: { school: sch, adviser: name, email, conf: 'Texas school', roster: [{ id: 'r' + sch.slice(0, 4).toLowerCase() + 'sa01', cat: sa, name: rowName, div: 'Advanced' }] } });
-    await pg.reload(); await W(pg, 900); return { pg, reg: r.d, row: r.d.roster[0].id };
+    await pg.goto(BASE + '/#/c/' + slug + '/school/entries'); await W(pg, 900); return { pg, reg: r.d, row: r.d.roster[0].id };
   };
   const A = await school('Ann Adviser', 'ann@a.example', 'Austin High', 'Jo Diaz'), B = await school('Bob Adviser', 'bob@b.example', 'Bowie High', 'Kim Lee');
-  for (let i = 1; i <= 2; i++) { await A.pg.setInputFiles(`input[data-chg=entryFile][data-row=${A.row}]`, { name: 'jo' + i + '.png', mimeType: 'image/png', buffer: png }); await W(A.pg, 1200); }
-  await B.pg.setInputFiles(`input[data-chg=entryFile][data-row=${B.row}]`, { name: 'kim.png', mimeType: 'image/png', buffer: png }); await W(B.pg, 1200);
+  for (let i = 1; i <= 2; i++) { await A.pg.evaluate(() => document.querySelectorAll('details.uadd').forEach(d => { d.open = true; })); await A.pg.setInputFiles(`input[data-chg=entryFile][data-row=${A.row}]`, { name: 'jo' + i + '.png', mimeType: 'image/png', buffer: png }); await W(A.pg, 1200); }
+  await B.pg.evaluate(() => document.querySelectorAll('details.uadd').forEach(d => { d.open = true; })); await B.pg.setInputFiles(`input[data-chg=entryFile][data-row=${B.row}]`, { name: 'kim.png', mimeType: 'image/png', buffer: png }); await W(B.pg, 1200);
 
   // ---- agreement ----
   await h.goto(BASE + '/#/host/' + slug); await W(h, 700); await h.click('[data-act=htab][data-k=judges]'); await W(h, 900);
-  ok(/Send judges this link to sign up/.test(await h.innerText('main')), 'host sees the judge sign-up link');
+  ok(/Send judges this sign-up link/.test(await h.innerText('main')), 'host sees the judge sign-up link');
   await h.setInputFiles('input[data-chg=agrFile]', { name: 'Judge agreement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 agreement') }); await W(h, 1400);
   ok(/Judge agreement\.pdf/.test(await h.innerText('main')), 'host uploads the judge agreement');
 
@@ -49,7 +49,7 @@ const BASE = 'http://localhost:5180';
     await pg.check('input[name=agree]'); await pg.click('form[data-form=judgeSignup] button.primary'); await W(pg, 900); return pg;
   };
   const X = await judge('Xena Tied', 'x@j.example', A.reg.id), Y = await judge('Yuri Judge', 'y@j.example'), Z = await judge('Zoe Judge', 'z@j.example');
-  ok(/host will approve you/.test(await Y.innerText('main')), 'a new judge waits for approval');
+  ok(/will approve you/.test(await Y.innerText('main')), 'a new judge waits for approval');
   ok(/Download Judge agreement\.pdf/.test(await Y.innerText('main')), 'judges can download the agreement');
   await Y.setInputFiles('input[data-chg=jSigned]', { name: 'signed.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 signed') }); await W(Y, 1400);
   ok(/Signed copy received/.test(await Y.innerText('main')), 'a judge uploads the signed agreement');
@@ -61,12 +61,24 @@ const BASE = 'http://localhost:5180';
   let G = (await api(h, 'judgingLoad', { c: made.id })).d, gc = G.cats.find(c => c.id === sa), byName = n => G.judges.find(j => j.name === n).id;
   ok(gc.need === 2 && gc.uncovered === 0 && gc.judges.length === 2 && !gc.judges.includes(byName('Xena Tied')), 'auto-assign covers every photo with two judges and skips the tied judge (' + gc.judges.map(id => G.judges.find(j => j.id === id).name).join(', ') + ')');
   await api(h, 'assignSet', { c: made.id, cat: sa, judges: gc.judges.concat(byName('Xena Tied')) });
+  // ---- assigned is not released: judges see nothing until the manager releases ----
+  await Y.goto(BASE + '/#/c/' + slug + '/judge'); await Y.reload(); await W(Y, 900);
+  const yt = await Y.innerText('main'), ylink = await Y.$('main a[href*="/judge/"]');
+  ok(/Entries open when the contest manager releases them/.test(yt) && !ylink, 'an assigned judge sees the contest but no link to entries yet'); if (fails) console.log(yt.slice(0, 500));
+  await Y.goto(BASE + '/#/c/' + slug + '/judge/' + sa); await W(Y, 900);
+  ok(/hasn't released its entries/.test(await Y.innerText('main')) && !(await Y.$('.jitem')), 'opening it directly shows no entries');
+  const early = await api(Y, 'judgeCat', { c: slug, cat: sa }), earlyMark = await api(Y, 'judgeMark', { c: slug, cat: sa, row: 'x', mark: { thumb: 1 } });
+  ok(early.d.waiting && !early.d.entries.length && /hasn't released/.test(earlyMark.e || ''), 'the server sends no entries and refuses marks before release');
+  await h.click('[data-act=htab][data-k=judges]'); await W(h, 900);
+  ok(/0 of 1 assigned released/.test(await h.innerText('main')), 'the manager sees nothing released yet');
+  await h.click(`[data-act=jRelease][data-cat="${sa}"][data-on="1"]`); await W(h, 900);
+  ok(/Released to judges/.test(await h.innerText('main')), 'the manager releases Sports Action to judges');
   await X.goto(BASE + '/#/c/' + slug + '/judge/' + sa); await W(X, 1000);
   ok((await X.$$('.jitem')).length === 1 && !/Austin|Bowie|Jo Diaz|Kim Lee/.test(await X.innerText('main')), 'the tied judge sees only the other school\'s photo, by number only');
   await api(h, 'assignSet', { c: made.id, cat: sa, judges: gc.judges });
 
   // ---- screening: thumbs up or down ----
-  await Y.goto(BASE + '/#/c/' + slug + '/judge/' + sa); await W(Y, 1000);
+  await Y.goto(BASE + '/#/c/' + slug + '/judge/' + sa); await Y.reload(); await W(Y, 1000);
   ok((await Y.$$('.jitem')).length === 3 && /SA001-1/.test(await Y.innerText('.jlist')), 'each of the three photos is its own entry (SA001-1, SA001-2, SA002)');
   ok(!/Austin|Bowie|Jo Diaz|Kim Lee|jo1\.png/.test(await Y.innerText('main')), 'blind: no names, schools or file names on the judging screen');
   ok(!!(await Y.$('.pinwrap img')), 'the photo shows in the judging screen');
@@ -119,7 +131,7 @@ const BASE = 'http://localhost:5180';
   const pub = await mk(); await pub.goto(BASE + '/#/c/' + slug + '/results'); await W(pub, 1000);
   txt = await pub.innerText('main');
   ok(/1st/.test(txt) && /Kim Lee/.test(txt) && /Bowie High/.test(txt) && /2nd/.test(txt) && /Jo Diaz/.test(txt) && (await pub.$$('.gallery img')).length === 2, 'public results list the winners with a gallery'); if (fails) console.log(txt.slice(0, 600), (await pub.$$('.gallery img')).length);
-  await A.pg.reload(); await W(A.pg, 1200); txt = await A.pg.innerText('#results');
+  await A.pg.goto(BASE + '/#/c/' + slug + '/school/results'); await W(A.pg, 1200); txt = await A.pg.innerText('#results');
   ok(/2nd/.test(txt) && /Strong peak action nice timing/.test(txt) && /Crop tighter here/.test(txt) && !/Yuri/.test(txt), 'the adviser sees the award and the comments, signed only "Judge A/B"'); if (fails) console.log(txt.slice(0, 800));
 
   // ---- a UIL-style ranking with three judges ----
@@ -131,6 +143,8 @@ const BASE = 'http://localhost:5180';
   G = (await api(h, 'judgingLoad', { c: uil.id })).d; for (const j of G.judges) await api(h, 'judgeSet', { c: uil.id, id: j.id, patch: { status: 'approved' } });
   const au = (await api(h, 'autoAssign', { c: uil.id })).d; G = (await api(h, 'judgingLoad', { c: uil.id })).d;
   ok(G.cats.find(c => c.id === news).judges.length === 3 && !au.short.length, 'UIL ranking gets three judges per paper');
+  const rel = (await api(h, 'releaseToJudges', { c: uil.id, cats: 'all', on: true })).d;
+  ok(rel.changed === 1 && rel.judges === 3, 'Release all releases every assigned contest to its judges');
   const q = (await api(Y, 'judgeCat', { c: uil.slug, cat: news })).d.entries.map(e => e.row);
   const order = [[1, 2, 3, 4], [2, 1, 3, 4], [1, 3, 2, 4]];
   for (let k = 0; k < 3; k++) for (let i = 0; i < 4; i++) await api(jp[k], 'judgeMark', { c: uil.slug, cat: news, row: q[i], mark: { rank: order[k][i] <= 6 ? order[k][i] : 0 } });
@@ -140,6 +154,20 @@ const BASE = 'http://localhost:5180';
   await api(Y, 'judgeMark', { c: uil.slug, cat: news, row: q[1], mark: { rank: 2 } });
   const RR = (await api(h, 'resultsLoad', { c: uil.id, cat: news })).d;
   ok(RR.results.map(o => o.proposed).join() === '0,1,2,3' && RR.results[0].row === q[0] && RR.results[0].sum === 4, 'rank totals decide the order (lowest total wins): ' + RR.results.map(o => o.sum).join(', '));
+  // ---- a judge doesn't follow through: reassign their work, keeping their decisions as a head start ----
+  const rr = await mk(); await signUp(rr, 'Rita Reserve', 'rita@j.example'); await api(rr, 'judgeSignup', { c: uil.id, judge: { name: 'Rita Reserve', agree: true } });
+  G = (await api(h, 'judgingLoad', { c: uil.id })).d; const rita = G.judges.find(j => j.name === 'Rita Reserve'), yid = G.judges.find(j => j.email === 'y@j.example').id;
+  await api(h, 'judgeSet', { c: uil.id, id: rita.id, patch: { status: 'approved' } });
+  await h.goto(BASE + '/#/host/' + uil.slug); await W(h, 900); await h.click('[data-act=htab][data-k=judges]'); await W(h, 900);
+  await h.click(`[data-act=jMove][data-id="${yid}"][data-cat="${news}"]`); await W(h, 500);
+  ok(/Reassign/.test(await h.innerText('#modal')) && (await h.inputValue(`#modal select[name="to_${news}"]`)) === rita.id, 'Reassign suggests the free judge');
+  await h.click('#modal button.primary'); await W(h, 1200);
+  G = (await api(h, 'judgingLoad', { c: uil.id })).d; const nc = G.cats.find(c => c.id === news);
+  ok(nc.judges.includes(rita.id) && !nc.judges.includes(yid) && nc.sub[rita.id].done === 4, 'the new judge takes over with the old judge\'s 4 decisions carried over');
+  const gone = await api(Y, 'judgeCat', { c: uil.slug, cat: news });
+  ok(/aren't judging/.test(gone.e || ''), 'the old judge no longer sees the contest');
+  const RR2 = (await api(h, 'resultsLoad', { c: uil.id, cat: news })).d;
+  ok(RR2.results.map(o => o.sum).join() === RR.results.map(o => o.sum).join(), 'results are unchanged by the hand-off');
   await api(h, 'assignSet', { c: uil.id, cat: news, deadline: '2026-12-01' });
   const closed = await api(Z, 'judgeMark', { c: uil.slug, cat: news, row: q[0], mark: { rank: 1 } });
   ok(/closed on/.test(closed.e || ''), 'after the deadline judges can\'t change marks');

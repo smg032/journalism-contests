@@ -116,32 +116,95 @@ function catsFor(A, kind) {
   const c = A.contest, st = ST(), mine = new Set(A.reg.roster.filter(r => r.name.toLowerCase() === st.name.trim().toLowerCase()).map(r => r.cat)), open = L.regOpen(c, Api.now());
   return c.cats.filter(x => x.kind === 'upload' && !(x.pieces > 1) && L.catOpen(c, x, Api.now()) && (open || mine.has(x.id)) && (kind === 'link' ? x.accept !== 'file' : x.accept !== 'link' && (kind === 'image' || x.area !== 'photo')));
 }
-function stationHtml(A) {
-  const c = A.contest, st = ST(), names = [...new Set(A.reg.roster.map(r => r.name).concat((LIB.data ? LIB.data.folders.filter(f => f.kind === 'student').map(f => f.name) : [])))].sort();
-  const portCats = c.cats.filter(x => x.kind === 'upload' && x.pieces > 1 && L.catOpen(c, x, Api.now()));
-  const card = cd => { const opts = catsFor(A, cd.type), cat = c.cats.find(x => x.id === cd.cat), inPort = st.ports.some(p => p.pieces.includes(cd.key));
-    const checks = cat && cd.type === 'image' && cd.meta ? L.photoChecks(c, cat, Object.assign({}, cd.meta, { caption: cd.caption })) : [];
-    return `<div class="scard${cd.status === 'ok' ? ' done' : ''}" data-k="${cd.key}"><div class="lthumb">${thumbHtml(cd.type, cd.thumb, cd.label, cd.sub)}</div>
-      <select data-chg="stCat" data-k="${cd.key}" aria-label="Contest for ${esc(cd.label)}">${opt('', inPort ? 'Only in the portfolio' : 'Pick a contest…', cd.cat)}${opts.map(x => opt(x.id, x.name, cd.cat)).join('')}</select>
-      ${cd.type !== 'link' && (!cat || cat.caption !== 'none' || cd.type === 'image') ? `<textarea rows="2" data-inp="stCap" data-k="${cd.key}" placeholder="Caption" aria-label="Caption for ${esc(cd.label)}">${esc(cd.caption || '')}</textarea>` : ''}
-      ${checks.map(x => `<div class="flag">${esc(x)}</div>`).join('')}${cd.error ? `<div class="flag">${esc(cd.error)}</div>` : ''}${cd.status === 'ok' ? `<div class="ok">Entered as ${esc(cd.num)}</div>` : ''}
-      <button class="x" data-act="stDel" data-k="${cd.key}" aria-label="Remove ${esc(cd.label)}">×</button></div>`; };
-  const port = (p, i) => { const cat = c.cats.find(x => x.id === p.cat) || {}, n = cat.pieces || 0;
-    return `<div class="port"><div class="row"><b class="grow">${esc(cat.name || 'Portfolio')}</b><span class="${p.pieces.length === n ? 'ok' : 'muted'}">${p.pieces.length} of ${n} pieces</span><button class="link bad" data-act="stPortDel" data-i="${i}">Remove</button></div>
-      <div class="slots">${p.pieces.map((k, j) => { const cd = st.cards.find(x => x.key === k); return `<span class="slot">${cd ? thumbHtml(cd.type, cd.thumb, '', '') : ''}<button class="x" data-act="stPieceDel" data-i="${i}" data-j="${j}" aria-label="Take piece ${j + 1} out">×</button></span>`; }).join('')}${Array.from({ length: Math.max(0, n - p.pieces.length) }, () => '<span class="slot empty"></span>').join('')}</div>
-      <div class="row tight"><button class="btn small" data-act="stPortCards" data-i="${i}">Add photos from above</button><button class="btn small" data-act="stPortLib" data-i="${i}">Add from library</button></div>${dropZone('stPortDrop', 'Or drag new photos here,', 'image/*,application/pdf', `data-i="${i}"`)}</div>`; };
-  const ready = st.cards.filter(cd => cd.status !== 'ok' && cd.cat).length + st.ports.filter(p => p.pieces.length).length;
-  return `<div class="station"><h3 class="sec">Add a student's entries</h3>
-    <p class="muted">Pick the student, then drop in everything they're entering. Each piece gets its own contest. Everything is saved to their folder in <a href="#/library">your library</a> too.</p>
-    <div class="row wrap"><label class="mini">Student<input list="stNames" data-inp="stName" value="${esc(st.name)}" placeholder="Type or pick a name" aria-label="Student"><datalist id="stNames">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
-      ${c.divisions && c.divisions.length ? `<label class="mini">Division<select data-chg="stDiv">${c.divisions.map(d => opt(d, d, st.div || c.divisions[0])).join('')}</select></label>` : ''}</div>
-    ${dropZone('stDrop', 'Drag photos, designs or PDFs here, or')}
-    <div class="row wrap tight"><button class="btn small" data-act="stLib">Choose from your library</button><button class="btn small" data-act="stPub">Pick pages from a publication</button>
-      ${inp('stUrl', '', 'type="url" placeholder="https://… link to a video, podcast or story" aria-label="Link" id="stUrl"')}${inp('stTitle', '', 'placeholder="Title" aria-label="Link title" id="stTitle"')}<button class="btn small" data-act="stLink">Add link</button></div>
-    <div class="scards">${st.cards.map(card).join('')}</div>
-    ${portCats.length ? `<div class="row tight"><select id="stPortCat" aria-label="Portfolio contest">${portCats.map(x => opt(x.id, `${x.name} (${x.pieces} pieces)`, '')).join('')}</select><button class="btn small" data-act="stPortAdd">Add a portfolio</button></div>${st.ports.map(port).join('')}` : ''}
-    <div class="row"><button class="btn primary" data-act="stEnter"${ready ? '' : ' disabled'}>Enter ${plural(ready, 'item')}</button>${st.cards.some(cd => cd.status === 'ok') ? '<button class="link" data-act="stClear">Clear entered items</button>' : ''}</div></div>`;
+/* Entering work, one student at a time, in four short steps that fit a phone: who, their work, contests, check. */
+const WSTEPS = [['who', 'Student'], ['work', 'Work'], ['cats', 'Contests'], ['check', 'Enter']];
+function enterView(A) {
+  const c = A.contest, st = ST(), step = st.step || 'who', now = Api.now(), divs = c.divisions || [];
+  const upOpen = c.cats.filter(x => x.kind === 'upload' && L.catOpen(c, x, now));
+  if (!upOpen.length) return `<p>No contest is taking entries right now.</p><ul class="plain">${c.cats.filter(x => x.kind === 'upload').map(x => { const d = L.catDates(c, x); return `<li>${esc(x.name)}: <span class="muted">${esc(L.niceDate(d.from))} to ${esc(L.niceDate(d.to))}</span></li>`; }).join('')}</ul>`;
+  const bar = `<ol class="wsteps">${WSTEPS.map(([k, l], i) => `<li class="${k === step ? 'on' : WSTEPS.findIndex(x => x[0] === step) > i || step === 'done' ? 'past' : ''}"><span>${i + 1}</span>${l}</li>`).join('')}</ol>`;
+  const who = st.name ? `<div class="whobar"><b>${esc(st.name)}</b>${divs.length ? `<select data-chg="stDiv" aria-label="Division">${divs.map(d => opt(d, d, st.div || divs[0])).join('')}</select>` : ''}<button class="link" data-act="stStep" data-k="who">Change student</button></div>` : '';
+  const nav = (back, next, label, dis) => `<div class="wnav">${back ? `<button class="btn" data-act="stStep" data-k="${back}">Back</button>` : '<span></span>'}${next ? `<button class="btn primary" data-act="stStep" data-k="${next}"${dis ? ' disabled' : ''}>${label}</button>` : ''}</div>`;
+  const live = st.cards.filter(cd => cd.status !== 'ok');
+  if (step === 'who') {
+    const lib = LIB.data ? LIB.data.folders.filter(f => f.kind === 'student') : [], seen = {};
+    for (const r of A.reg.roster) { const k = r.name.toLowerCase(); seen[k] = seen[k] || { name: r.name, n: 0, div: r.div, lib: 0 }; seen[k].n++; }
+    for (const f of lib) { const k = f.name.toLowerCase(); seen[k] = seen[k] || { name: f.name, n: 0, div: f.div || '', lib: 0 }; seen[k].lib = LIB.data.items.filter(i => i.folder === f.id).length; }
+    const people = Object.values(seen).filter(p => !/[&,]/.test(p.name)).sort((x, y) => x.name.localeCompare(y.name));
+    return `${bar}<h2>Who is entering?</h2>
+      ${people.length ? `<div class="row tight">${people.length > 8 ? `<input type="search" class="pfind grow" placeholder="Find a student" data-inp="stFind" aria-label="Find a student">` : ''}${people.length > 4 ? '<button class="btn" data-act="stNewFocus">+ New student</button>' : ''}</div><div class="people">${people.map(p => `<button class="person" data-act="stWho" data-k="${esc(p.name)}" data-div="${esc(p.div || '')}"><b>${esc(p.name)}</b><span class="muted">${[p.n ? plural(p.n, 'entry', 'entries') : '', p.lib ? p.lib + ' in library' : '', p.div].filter(Boolean).join(' · ') || 'New'}</span></button>`).join('')}</div>` : ''}
+      <form data-form="stNew" class="newstu"><h3>${people.length ? 'Or add a new student' : 'Add a student'}</h3><div class="grid2">${field('Student\'s name', inp('name', '', 'required autocomplete="off"'))}${divs.length ? field('Division', `<select name="div">${divs.map(d => opt(d, d, st.div || divs[0])).join('')}</select>`) : ''}</div><button class="btn primary">Next</button></form>`;
+  }
+  if (step === 'work') {
+    const f = LIB.data && LIB.data.folders.find(x => x.kind === 'student' && x.name.toLowerCase() === st.name.trim().toLowerCase()), inLib = f ? LIB.data.items.filter(i => i.folder === f.id).length : 0;
+    return `${bar}${who}<h2>Add ${esc(st.name)}'s work</h2><p class="muted">Add everything ${esc(st.name.split(' ')[0])} is entering. You'll pick a contest for each piece next.</p>
+      <div class="drop big" data-drop="stDrop"><label class="bigpick"><input type="file" multiple accept="image/*,application/pdf,.doc,.docx,.txt" data-chg="dropPick" hidden><span class="btn primary">Add photos or files</span></label><p class="muted dragtxt">or drag them here</p></div>
+      <div class="wopts"><button class="btn" data-act="stLib">From the library${inLib ? ` <span class="muted">(${inLib} in ${esc(st.name.split(' ')[0])}'s folder)</span>` : ''}</button><button class="btn" data-act="stPub">Pages from a publication</button><button class="btn" data-act="stLinkOpen">Add a link</button></div>
+      ${st.linkOpen ? `<div class="linkform">${inp('stUrl', '', 'type="url" placeholder="https://… video, podcast, story or site" aria-label="Link" id="stUrl"')}${inp('stTitle', '', 'placeholder="Title" aria-label="Link title" id="stTitle"')}<button class="btn" data-act="stLink">Add link</button></div>` : ''}
+      ${live.length ? `<div class="minis">${live.map(cd => `<span class="mini-th">${thumbHtml(cd.type, cd.thumb, cd.label, cd.sub)}<button class="x" data-act="stDel" data-k="${cd.key}" aria-label="Remove ${esc(cd.label)}">×</button></span>`).join('')}</div>` : '<p class="muted empty">Nothing added yet.</p>'}
+      ${nav('who', 'cats', live.length ? `Next: pick contests (${live.length})` : 'Next: pick contests', !live.length && !st.ports.length)}`;
+  }
+  if (step === 'cats') {
+    const portCats = c.cats.filter(x => x.kind === 'upload' && x.pieces > 1 && L.catOpen(c, x, now));
+    const card = cd => { const opts = catsFor(A, cd.type), cat = c.cats.find(x => x.id === cd.cat), inPort = st.ports.some(p => p.pieces.includes(cd.key));
+      const checks = cat && cd.type === 'image' && cd.meta ? L.photoChecks(c, cat, Object.assign({}, cd.meta, { caption: cd.caption })) : [];
+      return `<div class="scard${cd.error ? ' err' : ''}" data-k="${cd.key}"><div class="lthumb">${thumbHtml(cd.type, cd.thumb, cd.label, cd.sub)}</div><div class="sbody">
+        <select data-chg="stCat" data-k="${cd.key}" aria-label="Contest for ${esc(cd.label)}">${opt('', inPort ? 'Only in the portfolio' : 'Pick a contest…', cd.cat)}${opts.map(x => opt(x.id, x.name, cd.cat)).join('')}</select>
+        ${cd.type !== 'link' && (!cat || cat.caption !== 'none' || cd.type === 'image') ? `<textarea rows="2" data-inp="stCap" data-k="${cd.key}" placeholder="Caption" aria-label="Caption for ${esc(cd.label)}">${esc(cd.caption || '')}</textarea>` : ''}
+        ${checks.map(x => `<div class="flag">${esc(x)}</div>`).join('')}${cd.error ? `<div class="flag bad">${esc(cd.error)}</div>` : ''}</div>
+        <button class="x" data-act="stDel" data-k="${cd.key}" aria-label="Remove ${esc(cd.label)}">×</button></div>`; };
+    const port = (p, i) => { const cat = c.cats.find(x => x.id === p.cat) || {}, n = cat.pieces || 0, pool = st.cards.filter(cd => cd.status !== 'ok' && cd.type !== 'link');
+      return `<div class="port"><div class="row"><b class="grow">${esc(cat.name || 'Portfolio')}</b><span class="${p.pieces.length === n ? 'ok' : 'muted'}">${p.pieces.length} of ${n} pieces</span><button class="link bad" data-act="stPortDel" data-i="${i}">Remove</button></div>
+        <p class="muted small">Tap pieces to put them in, in order. Tap again to take one out.</p>
+        <div class="ptogs">${pool.map(cd => { const at = p.pieces.indexOf(cd.key); return `<button class="ptog${at >= 0 ? ' on' : ''}" data-act="stPortTog" data-i="${i}" data-k="${cd.key}" aria-pressed="${at >= 0}">${thumbHtml(cd.type, cd.thumb, '', '')}${at >= 0 ? `<span class="badge">${at + 1}</span>` : ''}</button>`; }).join('') || '<span class="muted">Add photos in the step before, or below.</span>'}</div>
+        <div class="row tight"><button class="btn small" data-act="stPortLib" data-i="${i}">Add from library</button><label class="btn small file">Add new photos<input type="file" multiple accept="image/*,application/pdf" data-chg="stPortFiles" data-i="${i}" hidden></label></div></div>`; };
+    const need = live.filter(cd => !cd.cat && !st.ports.some(p => p.pieces.includes(cd.key))).length;
+    return `${bar}${who}<h2>Which contest is each piece for?</h2>
+      ${live.length ? `<div class="scards">${live.map(card).join('')}</div>` : ''}
+      ${portCats.length ? `<div class="portsec"><h3>Portfolios</h3><p class="muted small">A portfolio is one entry made of several pieces. A photo can be in a portfolio and entered on its own too.</p>${st.ports.map(port).join('')}
+        <div class="row tight"><select id="stPortCat" aria-label="Portfolio contest">${portCats.map(x => opt(x.id, `${x.name} (${x.pieces} pieces)`, '')).join('')}</select><button class="btn small" data-act="stPortAdd">Start a portfolio</button></div></div>` : ''}
+      ${need ? `<p class="muted">${plural(need, 'piece')} still need${need === 1 ? 's' : ''} a contest.</p>` : ''}
+      ${nav('work', 'check', 'Next: check and enter')}`;
+  }
+  if (step === 'check') {
+    const groups = {}; for (const cd of live.filter(x => x.cat)) (groups[cd.cat] = groups[cd.cat] || []).push(cd);
+    const ports = st.ports.filter(p => p.pieces.length), flags = live.filter(cd => cd.type === 'image' && cd.cat && cd.meta && L.photoChecks(c, c.cats.find(x => x.id === cd.cat), Object.assign({}, cd.meta, { caption: cd.caption })).length).length;
+    let fee = 0; const lines = Object.entries(groups).map(([id, list]) => { const cat = c.cats.find(x => x.id === id); fee += cat.fee ? (L.billsPerItem(cat) ? cat.fee * list.length : A.reg.roster.some(r => r.cat === id && r.name.toLowerCase() === st.name.trim().toLowerCase()) ? 0 : cat.fee) : 0;
+      return `<li><b>${esc(cat.name)}</b><span class="muted">${list.map(cd => esc(cd.label)).join(', ')}</span></li>`; })
+      .concat(ports.map(p => { const cat = c.cats.find(x => x.id === p.cat); fee += cat.fee || 0; return `<li><b>${esc(cat.name)}</b><span class="muted">portfolio, ${p.pieces.length} of ${cat.pieces} pieces</span></li>`; }));
+    const total = Object.values(groups).reduce((n, l) => n + l.length, 0) + ports.length;
+    return `${bar}${who}<h2>Check and enter</h2>
+      ${lines.length ? `<ul class="review">${lines.join('')}</ul>` : '<p class="muted">Nothing to enter yet. Go back and pick contests.</p>'}
+      ${fee ? `<p>Adds about <b>${L.money(fee)}</b> to your invoice.</p>` : ''}${ports.some(p => p.pieces.length < (c.cats.find(x => x.id === p.cat) || {}).pieces) ? '<p class="flag">A portfolio is short of pieces. You can enter it now and add the rest later from Entries sent in.</p>' : ''}
+      ${flags ? `<p class="flag">${plural(flags, 'photo')} ${flags === 1 ? 'has' : 'have'} rule warnings (shown on the step before). You can still enter ${flags === 1 ? 'it' : 'them'}.</p>` : ''}
+      <p class="muted small">Everything is also saved to ${esc(st.name)}'s folder in your library.</p>
+      <div class="wnav"><button class="btn" data-act="stStep" data-k="cats">Back</button><button class="btn primary" data-act="stEnter"${total ? '' : ' disabled'}>Enter ${plural(total, 'item')}</button></div>`;
+  }
+  const done = st.cards.filter(cd => cd.status === 'ok'), errs = st.cards.filter(cd => cd.error && cd.status !== 'ok'), cn = id => (c.cats.find(x => x.id === id) || {}).name || 'Portfolio';
+  return `${bar}<h2>${errs.length ? 'Almost done' : 'Entered'}</h2>
+    ${done.length ? `<ul class="review">${done.filter(cd => cd.cat).map(cd => `<li><b>${esc(cn(cd.cat))}</b><span><span class="ok">${esc(cd.num)}</span> ${esc(cd.label)}</span></li>`).join('')}${(st.portsDone || []).map(p => `<li><b>${esc(p.name)}</b><span><span class="ok">${esc(p.num)}</span> portfolio of ${p.n}</span></li>`).join('')}</ul>` : ''}
+    ${errs.length ? `<div class="card warn"><p><b>${plural(errs.length, 'piece')} didn't go in:</b></p>${errs.map(cd => `<div class="flag">${esc(cd.label)}: ${esc(cd.error)}</div>`).join('')}<button class="btn" data-act="stStep" data-k="cats">Fix ${errs.length === 1 ? 'it' : 'them'}</button></div>` : ''}
+    <div class="wnav"><a class="btn" href="#/c/${esc(c.slug)}/school/entries">See all entries</a><button class="btn primary" data-act="stAnother">Enter another student</button></div>`;
 }
+FORM.stNew = (f, d) => { const st = ST(); st.name = d.name.trim(); st.div = d.div || ''; st.step = 'work'; render(); };
+ACT.stWho = el => { const st = ST(); if (st.name && st.name !== el.dataset.k) { st.cards = st.cards.filter(cd => cd.status !== 'ok'); } st.name = el.dataset.k; st.div = el.dataset.div || st.div || ''; st.step = 'work'; render(); };
+ACT.stNewFocus = () => { const i = $('form[data-form=stNew] input[name=name]'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } };
+INP.stFind = el => { const q = el.value.trim().toLowerCase(); for (const b of $$('.person')) b.hidden = q && !b.dataset.k.toLowerCase().includes(q); };
+ACT.stLinkOpen = () => { ST().linkOpen = !ST().linkOpen; render(); setTimeout(() => { const u = $('#stUrl'); if (u) u.focus(); }, 30); };
+ACT.stStep = el => {
+  const st = ST(), to = el.dataset.k, c = S.data.adv.contest;
+  if (to === 'check') {
+    const live = st.cards.filter(cd => cd.status !== 'ok'), need = live.filter(cd => !cd.cat && !st.ports.some(p => p.pieces.includes(cd.key)));
+    if (need.length) { toast(`Pick a contest for ${plural(need.length, 'piece')}, or remove ${need.length === 1 ? 'it' : 'them'} with ×.`, 'bad', 6000); return; }
+    if (!live.some(cd => cd.cat) && !st.ports.some(p => p.pieces.length)) { toast('Pick a contest for at least one piece.', 'bad'); return; }
+  }
+  if (to === 'work' && !st.name) { st.step = 'who'; render(); return; }
+  st.step = to; render(); window.scrollTo(0, 0);
+};
+ACT.stAnother = () => { const div = ST().div; S.ui.st = null; const st = ST(); st.div = div; st.step = 'who'; render(); window.scrollTo(0, 0); };
+ACT.stPortTog = el => { const p = ST().ports[+el.dataset.i], k = el.dataset.k, at = p.pieces.indexOf(k), cat = S.data.adv.contest.cats.find(x => x.id === p.cat) || {};
+  if (at >= 0) p.pieces.splice(at, 1); else if (p.pieces.length < (cat.pieces || 99)) p.pieces.push(k); else { toast(`${cat.name} takes ${cat.pieces} pieces.`); return; } render(); };
+CHG.stPortFiles = async el => { await DROP.stPortDrop([...el.files], { dataset: { i: el.dataset.i } }); el.value = ''; };
 const stCard = cd => Object.assign({ key: 's' + (++stKey), cat: S.ui.stLastCat || '', caption: '', status: '' }, cd);
 async function addFileCards(files) {
   const st = ST(), out = [];
@@ -224,10 +287,10 @@ ACT.stEnter = async el => {
     for (const p of st.ports.slice()) {
       const pieces = p.pieces.map(key => st.cards.find(x => x.key === key)).filter(cd => cd && cd.lib); if (!pieces.length) continue;
       const rs = await send(pieces.map(cd => ({ lib: cd.lib, cat: p.cat, caption: cd.caption })));
-      if (rs.every(r => r.ok)) { st.ports.splice(st.ports.indexOf(p), 1); for (const cd of pieces) if (!cd.cat) { cd.status = 'ok'; cd.num = rs[0].num; } } else toast('Portfolio: ' + (rs.find(r => !r.ok) || {}).error, 'bad', 8000);
+      if (rs.every(r => r.ok)) { st.ports.splice(st.ports.indexOf(p), 1); const pn = (A.contest.cats.find(x => x.id === p.cat) || {}).name; for (const cd of pieces) if (!cd.cat) { cd.status = 'ok'; cd.num = rs[0].num; cd.portName = pn; } st.portsDone = (st.portsDone || []).concat({ name: pn, num: rs[0].num, n: pieces.length }); } else for (const cd of pieces) if (!cd.cat) cd.error = 'Portfolio: ' + (rs.find(r => !r.ok) || {}).error;
     }
     const n = st.cards.filter(cd => cd.status === 'ok').length, errs = st.cards.filter(cd => cd.error).length;
-    toast(errs ? `${plural(errs, 'item')} need a fix. The rest are entered.` : `Entered for ${name}.`, errs ? 'bad' : '', 7000);
-    S.ui.reload = true; render();
+    toast(errs ? `${plural(errs, 'item')} need a fix. The rest are entered.` : `Entered for ${name}.`, errs ? 'bad' : '', 5000);
+    st.step = 'done'; S.ui.reload = true; render(); window.scrollTo(0, 0);
   } finally { el.disabled = false; }
 };
