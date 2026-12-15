@@ -152,3 +152,7 @@ details.card>summary{cursor:pointer;list-style:none}details.card>summary::-webki
 #toasts{bottom:calc(16px + env(safe-area-inset-bottom))}@media (max-width:760px){#toasts{bottom:auto;top:10px}}
 .scards .scard{padding-right:34px}@media (max-width:760px){#toasts{top:60px}}
 @media (max-width:760px){.card>.row>h2.grow{flex-basis:100%}}
+/* site manager */
+.sitelink{text-align:center;margin:-8px 0 22px;font-size:.95rem}.notice{font-weight:700}
+.sclist .sc{border-bottom:1px solid var(--line);padding:10px 0}.sclist details{margin-top:4px}.sclist form input{width:220px}
+.btn.bad,.btn.bad-bg{color:var(--bad)}.btn.primary.bad-bg{background:var(--bad);border-color:var(--bad);color:#fff}

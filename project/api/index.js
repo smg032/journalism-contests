@@ -15,7 +15,14 @@ const clock = () => Date.now() + (global.__clockShift || 0);      // tests move 
 const GRACE = 45 * 1000;                                           // saves still land this long after time is called
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const emailList = v => String(v || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
-const siteAdmins = () => [...new Set(emailList(process.env.ADMIN_EMAILS).concat(emailList(process.env.OWNER_EMAILS)))];
+const siteAdmins = () => [...new Set(emailList(process.env.ADMIN_EMAILS).concat(emailList(process.env.OWNER_EMAILS)))];      // owners, set in Vercel; can't be removed from the site
+/* Site settings live in this site's own namespace (never Meet Manager's '_site'). */
+const SDEF = () => ({ name: '', notice: '', managers: [], hostMode: 'open', hostList: [], starter: [] });
+async function siteCfg(ctx) { if (ctx && ctx.site) return ctx.site; const v = Object.assign(SDEF(), (await doc(CL, 'site', 'main')) || {}); if (ctx) ctx.site = v; return v; }
+async function isSiteMgr(p, ctx) { const m = await me(p, ctx); if (!m) return false; return siteAdmins().includes(m.email) || (await siteCfg(ctx)).managers.includes(m.email); }
+async function needSite(p, ctx) { if (!(await isSiteMgr(p, ctx))) throw new Error('Only site managers can do that.'); return me(p, ctx); }
+async function canHost(p, ctx) { const m = await me(p, ctx), sc = await siteCfg(ctx); return !!m && (sc.hostMode !== 'approved' || sc.hostList.includes(m.email) || await isSiteMgr(p, ctx)); }
+async function needCanHost(p, ctx) { if (!(await canHost(p, ctx))) throw new Error('Only approved contest managers can start contests here. Ask a site manager to add your email.'); }
 const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
 const plural = (n, a, b) => n + ' ' + (n === 1 ? a : (b || a + 's'));
 const isEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -79,7 +86,7 @@ async function contestRec(key) {
 }
 async function needContest(p) { const rec = await contestRec(p.c); if (!rec) throw new Error('That contest was not found.'); return rec; }
 const hostsOf = rec => [...new Set([rec.owner].concat(rec.hosts || []).map(lc).filter(Boolean))];
-async function isHost(p, ctx, rec) { const m = await me(p, ctx); return !!m && (siteAdmins().includes(m.email) || hostsOf(rec).includes(m.email)); }
+async function isHost(p, ctx, rec) { const m = await me(p, ctx); return !!m && (hostsOf(rec).includes(m.email) || await isSiteMgr(p, ctx)); }
 async function needHost(p, ctx, rec) { if (!(await isHost(p, ctx, rec))) throw new Error('Only this contest\'s hosts can do that.'); }
 async function config(rec) { const c = await doc(NS(rec.id), 'config', 'main'); if (!c) throw new Error('This contest is not set up yet.'); return c; }
 function publicContest(rec, cfg) {
@@ -178,13 +185,14 @@ const FILE_RULES = { prompt: { mb: 40, types: /^(application\/pdf|image\/(png|jp
 const safeName = s => String(s || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80);
 
 const API = {
-  async config() {
+  async config(p, ctx) {
     const ready = !!process.env.MOCK_STORE || !!(process.env.SUPABASE_URL && (process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY));
-    return { site: SITE_NAME, ready, supabaseUrl: process.env.MOCK_STORE ? '/__mockauth' : (process.env.SUPABASE_URL || ''), anonKey: process.env.SUPABASE_ANON_KEY || '' };
+    let sc = SDEF(); try { if (ready) sc = await siteCfg(); } catch (e) { /* not set up yet */ }
+    return { site: sc.name || SITE_NAME, notice: sc.notice || '', ready, supabaseUrl: process.env.MOCK_STORE ? '/__mockauth' : (process.env.SUPABASE_URL || ''), anonKey: process.env.SUPABASE_ANON_KEY || '' };
   },
   async whoami(p, ctx) {
     const m = await me(p, ctx); if (!m) return null;
-    const all = await col(CL, 'contests'), admin = siteAdmins().includes(m.email);
+    const all = await col(CL, 'contests'), admin = await isSiteMgr(p, ctx), owner = siteAdmins().includes(m.email), host = await canHost(p, ctx);
     const hosting = Object.values(all).filter(r => admin || hostsOf(r).includes(m.email)).map(r => ({ id: r.id, slug: r.slug, name: r.name }));
     const entered = [], judging = [];
     await Promise.all(Object.values(all).map(async r => {
@@ -193,7 +201,7 @@ const API = {
       const j = js.find(x => x.email === m.email); if (j) judging.push({ id: r.id, slug: r.slug, name: r.name, status: j.status, test: !!r.test });
     }));
     const by = (a, b) => a.name.localeCompare(b.name);
-    return { email: m.email, name: m.name, admin, hosting: hosting.sort(by), entered: entered.sort(by), judging: judging.sort(by) };
+    return { email: m.email, name: m.name, admin, owner, canHost: host, hosting: hosting.sort(by), entered: entered.sort(by), judging: judging.sort(by) };
   },
   async contests() {
     const all = await col(CL, 'contests'), out = [];
@@ -204,13 +212,14 @@ const API = {
 
   /* ----- hosts ----- */
   async createContest(p, ctx) {
-    const m = await needMe(p, ctx); await throttle('newc:' + m.email, 10, 3600);
+    const m = await needMe(p, ctx); await needCanHost(p, ctx); await throttle('newc:' + m.email, 10, 3600);
     const t = T.makeTemplate(p.template || 'virtual');
     const name = clip(p.name || t.name, 120), all = await col(CL, 'contests');
     let slug = slugify(p.slug || name), n = 2; const used = new Set(Object.values(all).map(x => x.slug)); while (used.has(slug)) slug = slugify(p.slug || name) + '-' + n++;
     const rec = { id: uid(10), slug, name, owner: m.email, hosts: [], hostName: clip(p.hostName, 120), created: clock(), test: !!p.test };
     await put(CL, 'contests', rec.id, rec);
     await put(NS(rec.id), 'config', 'main', cleanConfig({}, Object.assign(t, { name })));
+    const st = (await siteCfg(ctx)).starter; if (st.length) await put(NS(rec.id), 'judging', 'main', Object.assign(JDEF(), { library: st.slice() }));
     return { id: rec.id, slug };
   },
   async hostLoad(p, ctx) {
@@ -968,8 +977,43 @@ Object.assign(API, {
 
   /* ----- a test meet: fake schools, students, files and judges to try every part of the site ----- */
   async seedTestMeet(p, ctx) {
-    const m = await needMe(p, ctx); await throttle('seed:' + m.email, 8, 3600);
+    const m = await needMe(p, ctx); await needCanHost(p, ctx); await throttle('seed:' + m.email, 8, 3600);
     return seedTest(m, String(p.template || 'virtual'));
+  },
+  /* ----- the site manager's area ----- */
+  async siteLoad(p, ctx) {
+    await needSite(p, ctx); const sc = await siteCfg(ctx), all = Object.values(await col(CL, 'contests'));
+    const contests = await Promise.all(all.map(async r => {
+      const rs = await rows(NS(r.id)), live = c => rs.filter(x => x.col === c && !x.deleted && x.data).map(x => x.data), cfg = (live('config')[0]) || null, regs = live('regs');
+      return { id: r.id, slug: r.slug, name: cfg ? cfg.name : r.name, owner: r.owner, hosts: r.hosts || [], hostName: r.hostName || '', test: !!r.test, hidden: !!r.hidden, created: r.created || 0,
+        status: cfg ? publicContest(r, cfg).status : 'closed', windowStart: cfg ? cfg.dates.windowStart : '', schools: regs.length, entries: regs.reduce((n, x) => n + (x.roster || []).filter(y => !y.dropped).length, 0), judges: live('judges').length };
+    }));
+    contests.sort((a, b) => (a.test - b.test) || String(b.windowStart).localeCompare(String(a.windowStart)) || a.name.localeCompare(b.name));
+    const people = {}; for (const c of contests) for (const e of [c.owner].concat(c.hosts).map(lc).filter(Boolean)) (people[e] = people[e] || []).push({ slug: c.slug, name: c.name, test: c.test });
+    return { owners: siteAdmins(), managers: sc.managers, settings: { name: sc.name, notice: sc.notice, hostMode: sc.hostMode, hostList: sc.hostList, starter: sc.starter }, defaultName: SITE_NAME,
+      contests, hosts: Object.entries(people).map(([email, list]) => ({ email, contests: list, approved: sc.hostList.includes(email) })).sort((a, b) => a.email.localeCompare(b.email)) };
+  },
+  async siteSave(p, ctx) {
+    const m = await needSite(p, ctx), sc = Object.assign(SDEF(), (await doc(CL, 'site', 'main')) || {}), x = p.settings || {}, emails = v => [...new Set((Array.isArray(v) ? v : emailList(v)).map(lc).filter(isEmail))].slice(0, 500);
+    if ('name' in x) sc.name = clip(String(x.name || '').trim(), 60);
+    if ('notice' in x) sc.notice = clip(String(x.notice || '').trim(), 600);
+    if ('hostMode' in x) sc.hostMode = x.hostMode === 'approved' ? 'approved' : 'open';
+    if ('hostList' in x) sc.hostList = emails(x.hostList);
+    if ('starter' in x) sc.starter = (Array.isArray(x.starter) ? x.starter : String(x.starter || '').split('\n')).map(t => clip(String(t).trim(), 300)).filter(Boolean).slice(0, 200);
+    if (p.addManager) { const e = lc(p.addManager); if (!isEmail(e)) throw new Error('Type the new site manager\'s email.'); if (!sc.managers.includes(e) && !siteAdmins().includes(e)) sc.managers.push(e); }
+    if (p.removeManager) { const e = lc(p.removeManager); if (siteAdmins().includes(e)) throw new Error('That\'s a site owner, set in Vercel\'s ADMIN_EMAILS setting. Change it there.'); if (e === m.email && !siteAdmins().includes(m.email)) throw new Error('You can\'t remove yourself. Ask another site manager.'); sc.managers = sc.managers.filter(x2 => x2 !== e); }
+    if (p.approveHost) { const e = lc(p.approveHost); if (isEmail(e) && !sc.hostList.includes(e)) sc.hostList.push(e); }
+    if (p.unapproveHost) sc.hostList = sc.hostList.filter(x2 => x2 !== lc(p.unapproveHost));
+    sc.updatedBy = m.email; sc.at = clock();
+    await put(CL, 'site', 'main', sc); return { ok: true };
+  },
+  async siteContest(p, ctx) {
+    await needSite(p, ctx); const rec = await needContest(p);
+    if (p.remove) { if (lc(p.confirm) !== lc(rec.name) && lc(p.confirm) !== lc(rec.slug)) throw new Error('Type the contest\'s name to delete it.'); await drop(CL, 'contests', rec.id); return { removed: true }; }
+    if ('hidden' in p) rec.hidden = !!p.hidden;
+    if (p.owner) { const e = lc(p.owner); if (!isEmail(e)) throw new Error('Type the new manager\'s email.'); if (rec.owner && rec.owner !== e) rec.hosts = [...new Set((rec.hosts || []).concat(rec.owner))].filter(x => x !== e); rec.owner = e; }
+    if (Array.isArray(p.hosts)) rec.hosts = [...new Set(p.hosts.map(lc).filter(isEmail))].filter(x => x !== rec.owner).slice(0, 20);
+    await put(CL, 'contests', rec.id, rec); return { ok: true };
   },
   async deleteTest(p, ctx) {
     const rec = await needContest(p); await needHost(p, ctx, rec); if (!rec.test) throw new Error('Only test meets can be deleted here.');

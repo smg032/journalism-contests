@@ -5,7 +5,7 @@ function go(path) { if (location.hash !== '#/' + path) location.hash = '#/' + pa
 
 const NAV = [['manage', 'Manage'], ['schools', 'My school'], ['judging', 'Judging'], ['library', 'Library']];
 function mast(sub) {
-  const me = S.me, cur = route()[0], links = NAV.map(([k, l]) => `<a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${l}</a>`).join('');
+  const me = S.me, cur = route()[0], links = (me && me.admin ? [['site', 'Site']] : []).concat(NAV).map(([k, l]) => `<a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${l}</a>`).join('');
   return `<header class="mast"><div class="mi"><a class="brand" href="#/">${esc(S.site)}</a>
     <nav>${me ? `<span class="navwide">${links}<button class="link" data-act="signOut">Sign out</button></span>
       <details class="navmenu"><summary aria-label="Menu">Menu</summary><div class="mlinks">${links}<span class="who">${esc(me.email)}</span><button class="link" data-act="signOut">Sign out</button></div></details>` : `<a href="#/signin">Sign in</a>`}</nav>
@@ -24,11 +24,13 @@ async function render() {
   const conf = await Auth.conf().catch(() => ({ ready: true }));
   if (tok !== renderTok) return;
   if (conf.ready === false) { app.innerHTML = setupView(); return; }
+  if (conf.site) { S.site = conf.site; document.title = conf.site; }
   if (!S.meChecked) { S.meChecked = true; try { S.me = await Api.call('whoami'); } catch (e) { S.me = null; } }
   let html;
   try {
     if (!r.length) html = await homeView();
     else if (r[0] === 'signin') html = signinView(ROLES[r[1]] ? ROLES[r[1]].next : '', r[1]);
+    else if (r[0] === 'site') html = S.me ? await siteView() : signinView('site', 'site');
     else if (r[0] === 'manage') html = S.me ? manageView() : signinView('manage', 'manager');
     else if (r[0] === 'schools') html = S.me ? await schoolsView() : signinView('schools', 'school');
     else if (r[0] === 'judging') html = S.me ? await judgingView() : signinView('judging', 'judge');
@@ -61,7 +63,8 @@ function setupView() {
 const ROLES = {
   manager: { next: 'manage', title: 'Contest manager sign-in', who: 'Contest managers', what: 'Set up contests, invite schools and judges, release entries to judges and post results.' },
   school: { next: 'schools', title: 'School sign-in', who: 'Schools', what: 'Register, enter students\' work, pay invoices and see results and judges\' comments.' },
-  judge: { next: 'judging', title: 'Judge sign-in', who: 'Judges', what: 'Sign up to judge and judge the contests you\'re given, on any device.' }
+  judge: { next: 'judging', title: 'Judge sign-in', who: 'Judges', what: 'Sign up to judge and judge the contests you\'re given, on any device.' },
+  site: { next: 'site', title: 'Site manager sign-in', who: 'Site managers', what: 'Run the whole site: every contest, who can host, site managers and site settings.' }
 };
 const statusWord = s => ({ registration: 'Registration open', window: 'Contest window open', over: 'Finished', closed: 'Registration closed' }[s] || '');
 const ccard = (c, href) => `<a class="ccard" href="${href || '#/c/' + esc(c.slug)}"><b>${esc(c.name)}</b><span>${esc(c.host || '')}</span><span class="muted">Contest window ${esc(L.niceDate(c.dates.windowStart))} to ${esc(L.niceDate(c.dates.windowEnd))}</span><span class="tag ${c.status}">${statusWord(c.status)}</span></a>`;
@@ -70,10 +73,12 @@ async function homeView() {
   const n = k => me ? (me[k] || []).length : 0;
   const door = (role, href, btn, count) => `<a class="door" href="${href}"><b>${ROLES[role].who}</b><span>${ROLES[role].what}</span>${count ? `<span class="muted">${count}</span>` : ''}<span class="btn${role === 'manager' ? ' primary' : ''}">${btn}</span></a>`;
   const doors = me
-    ? door('manager', '#/manage', 'Manage contests', n('hosting') ? plural(n('hosting'), 'contest') + ' you manage' : '') + door('school', '#/schools', 'Your school', n('entered') ? 'Entered in ' + plural(n('entered'), 'contest') : '') + door('judge', '#/judging', 'Judging', n('judging') ? 'Judging ' + plural(n('judging'), 'contest') : '')
+    ? (me.admin ? door('site', '#/site', 'Site manager', 'Every contest on the site') : '') + door('manager', '#/manage', 'Manage contests', n('hosting') ? plural(n('hosting'), 'contest') + ' you manage' : '') + door('school', '#/schools', 'Your school', n('entered') ? 'Entered in ' + plural(n('entered'), 'contest') : '') + door('judge', '#/judging', 'Judging', n('judging') ? 'Judging ' + plural(n('judging'), 'contest') : '')
     : door('manager', '#/signin/manager', 'Manager sign-in') + door('school', '#/signin/school', 'School sign-in') + door('judge', '#/signin/judge', 'Judge sign-in');
-  return page('', `<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, enter, judge and post results in one place.${me ? ` Signed in as ${esc(me.email)}.` : ''}</p></section>
+  const notice = (await Auth.conf().catch(() => ({}))).notice;
+  return page('', `${notice ? `<div class="status registration notice">${esc(notice)}</div>` : ''}<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, enter, judge and post results in one place.${me ? ` Signed in as ${esc(me.email)}.` : ''}</p></section>
     <div class="doors">${doors}<a class="door" href="#/go"><b>Students</b><span>Taking a timed contest? Type the join code your adviser gives you.</span><span class="btn">Enter a join code</span></a></div>
+    ${me && me.admin ? '' : `<p class="sitelink">Running this site? <a href="#/signin/site">Site manager sign-in</a></p>`}
     <section><h2>Open contests</h2>${list.length ? `<div class="cgrid">${list.map(c => ccard(c)).join('')}</div>` : '<p class="muted">No contests are listed yet.</p>'}</section>
     <section class="card"><h2>Run your contest here</h2><p>Ready-made formats for ${esc(groups.slice(0, -1).join(', '))} and ${esc(groups[groups.length - 1])}, plus virtual meets: ${TPL().filter(t => t.key !== 'blank').length} contests in all, with their categories and entry rules filled in.</p>
       <p><a class="btn" href="${me ? '#/new' : '#/signin/manager'}">${me ? 'See the formats' : 'Sign in to host one'}</a></p></section>`);
@@ -83,8 +88,8 @@ function manageView() {
   const me = S.me, list = me.hosting || [];
   return page('Manage contests', `<section class="card"><h1>Contests you manage</h1>
     ${list.length ? `<ul class="biglist">${list.map(c => `<li><a href="#/host/${esc(c.slug)}"><b>${esc(c.name)}</b>${c.test ? ' <span class="tag">Test meet</span>' : ''}<span class="go">Open</span></a></li>`).join('')}</ul>` : '<p class="muted">You aren\'t managing a contest yet.</p>'}
-    <p><a class="btn primary" href="#/new">Host a new contest</a> <a class="btn" href="#/new">Try a test meet</a></p>
-    ${me.admin ? '<p class="muted small">You\'re a site manager, so every contest on the site is listed.</p>' : '<p class="muted small">A co-host? Ask the contest\'s manager to add your email under Setup › Co-hosts.</p>'}</section>`);
+    ${me.canHost === false ? '<p class="note">Starting contests here is limited to approved contest managers. Ask a site manager to add your email. You can still manage any contest whose manager adds you as a co-host.</p>' : '<p><a class="btn primary" href="#/new">Host a new contest</a> <a class="btn" href="#/new">Try a test meet</a></p>'}
+    ${me.admin ? '<p class="muted small">You\'re a site manager, so every contest on the site is listed. <a href="#/site">Open the site manager page</a>.</p>' : '<p class="muted small">A co-host? Ask the contest\'s manager to add your email under Setup › Co-hosts.</p>'}</section>`);
 }
 /* Schools: contests your school is in, and ones taking registrations. */
 async function schoolsView() {
