@@ -29,7 +29,7 @@ const BASE = 'http://localhost:5180', fs = require('fs'), { execSync } = require
   const C1 = (await api(a, 'createContest', { template: 'atpi-fall', name: 'Fall Photo 2027' })).d;
   let cfg = (await api(a, 'hostLoad', { c: C1.slug })).d.config; Object.assign(cfg.dates, { regDeadline: '2027-01-10', windowStart: '2026-12-01', windowEnd: '2027-01-15', photoStart: '', photoEnd: '' }); await api(a, 'saveConfig', { c: C1.id, config: cfg });
   await api(a, 'publishContest', { c: C1.id, on: true });
-  const C2 = (await api(a, 'createContest', { template: 'uil-meet', name: 'District Journalism' })).d;
+  const C2 = (await api(a, 'createContest', { template: 'virtual', name: 'District Journalism' })).d;
   let cfg2 = (await api(a, 'hostLoad', { c: C2.slug })).d.config; Object.assign(cfg2.dates, { regDeadline: '2027-01-10', windowStart: '2027-01-20', windowEnd: '2027-01-30' }); await api(a, 'saveConfig', { c: C2.id, config: cfg2 }); await api(a, 'publishContest', { c: C2.id, on: true });
   await nav(a, 'manage'); await a.reload(); await W(a, 900); ok(/Fall Photo 2027/.test(await a.innerText('main')), 'the same account manages contests');
   const CC = (await api(a, 'contest', { c: C1.slug })).d, catId = n => CC.cats.find(x => x.name === n).id, photoCats = CC.cats.filter(x => x.area === 'photo' && !(x.pieces > 1));

@@ -6,8 +6,15 @@ One site for scholastic journalism contests: contest managers build and publish 
 students' work in portfolios and enter it, judges judge blind, and results, certificates and galleries go out
 when the manager releases them. It shares Meet Manager's Supabase project, so one login works on both sites.
 
-Ready-made formats: **UIL**, **ILPC**, **ATPI**, **TAJE** and **virtual meets** (the Caney Creek format),
-21 in all, plus a blank contest. Hosts can change anything after creating one.
+**Scope for now: two things, done well.**
+
+- **The virtual UIL journalism meet** (the Caney Creek format): timed news, feature and editorial writing,
+  headlines and copy editing on the site, plus design and photo uploads. 18 contests.
+- **ATPI's contests**: Fall Contest, Top Program, Rising Star, Top Video, Winter Conference and Social Media.
+
+Managers can change anything after creating a contest. Formats for other groups (UIL's in-person meet, ILPC,
+TAJE) were removed to keep the site focused; they're in this repo's history if they're wanted later, and an old
+format name falls back to the virtual meet.
 
 ## Who does what
 
@@ -79,4 +86,5 @@ Every format can be tried first as a private **test meet** with made-up schools,
     bash test/run.sh flow.test.js  # starts a local server with an in-memory store, runs one browser test
 
 Suites: `flow` (a virtual meet end to end), `school` (portfolios, upload by student and by category, downloads,
-one account in every role), `judging`, `station` (test meets, release, reassign), `templates`, `site`, `reset`.
+one account in every role), `judging` (ATPI's screen-then-place, and ranking), `station` (test meets, release,
+reassign), `templates` (the two formats), `site`, `reset`.

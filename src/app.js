@@ -74,7 +74,7 @@ const ROLES = {
 const statusWord = s => ({ registration: 'Registration open', window: 'Contest window open', over: 'Finished', closed: 'Registration closed' }[s] || '');
 const ccard = (c, href) => `<a class="ccard" href="${href || '#/c/' + esc(c.slug)}"><b>${esc(c.name)}</b><span>${esc(c.host || '')}</span><span class="muted">Contest window ${esc(L.niceDate(c.dates.windowStart))} to ${esc(L.niceDate(c.dates.windowEnd))}</span><span class="tag ${c.status}">${statusWord(c.status)}</span></a>`;
 async function homeView() {
-  const list = await Api.call('contests'), me = S.me, groups = Object.entries(T.ORGS).filter(([k]) => k !== 'meet').map(([, n]) => n);
+  const list = await Api.call('contests'), me = S.me;
   const n = k => me ? (me[k] || []).length : 0;
   const door = (role, href, btn, count) => `<a class="door" href="${href}"><b>${ROLES[role].who}</b><span>${ROLES[role].what}</span>${count ? `<span class="muted">${count}</span>` : ''}<span class="btn${role === 'manager' ? ' primary' : ''}">${btn}</span></a>`;
   const doors = me
@@ -82,7 +82,7 @@ async function homeView() {
     : door('manager', '#/signin/manager', 'Manager sign-in') + door('school', '#/signin/school', 'School sign-in') + door('judge', '#/signin/judge', 'Judge sign-in');
   const notice = (await Auth.conf().catch(() => ({}))).notice;
   return page('', `${notice ? `<div class="status registration notice">${esc(notice)}</div>` : ''}<section class="hero"><h1>Journalism contests, start to finish</h1><p>Register, enter, judge and post results in one place.${me ? ` Signed in as ${esc(me.email)}.` : ''}</p>
-      <p><a class="btn primary big" href="${me ? '#/new' : '#/signin/manager'}">Host a Contest</a> <span class="muted small">Ready-made formats for ${esc(groups.slice(0, -1).join(', '))} and ${esc(groups[groups.length - 1])}, plus virtual meets.</span></p></section>
+      <p><a class="btn primary big" href="${me ? '#/new' : '#/signin/manager'}">Host a Contest</a> <span class="muted small">For the virtual UIL journalism meet and ATPI's photo and video contests.</span></p></section>
     <div class="doors">${doors}<a class="door" href="#/go"><b>Students</b><span>Taking a timed contest? Type the join code your adviser gives you.</span><span class="btn">Enter a join code</span></a></div>
     <section><h2>Open contests</h2>${list.length ? `<div class="cgrid">${list.map(c => ccard(c)).join('')}</div>` : '<p class="muted">No contests are listed yet.</p>'}</section>
     ${me && me.admin ? '' : `<footer class="sitefoot"><a href="#/signin/site">Site manager sign-in</a></footer>`}`);

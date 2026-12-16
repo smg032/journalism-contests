@@ -135,8 +135,11 @@ const BASE = 'http://localhost:5180';
   ok(/2nd/.test(txt) && /Strong peak action nice timing/.test(txt) && /Crop tighter here/.test(txt) && !/Yuri/.test(txt), 'the adviser sees the award and the comments, signed only "Judge A/B"'); if (fails) console.log(txt.slice(0, 800));
 
   // ---- a UIL-style ranking with three judges ----
-  const uil = (await api(h, 'createContest', { template: 'uil-meet', name: 'UIL Check' })).d; await api(h, 'publishContest', { c: uil.id, on: true });
+  // the virtual UIL meet, with the manager choosing UIL-style ranking (three judges rank the top six, no ties)
+  const uil = (await api(h, 'createContest', { template: 'virtual', name: 'UIL Check' })).d;
   let ucfg = (await api(h, 'hostLoad', { c: uil.slug })).d.config; const news = ucfg.cats.find(c => c.name === 'News Writing').id;
+  ucfg.awards = Object.assign({}, ucfg.awards, { method: 'rank', levels: ['1st', '2nd', '3rd', '4th', '5th', '6th'] }); ucfg.payGate = false; await api(h, 'saveConfig', { c: uil.id, config: ucfg });
+  await api(h, 'publishContest', { c: uil.id, on: true }); ucfg = (await api(h, 'hostLoad', { c: uil.slug })).d.config;
   await api(A.pg, 'saveReg', { c: uil.id, reg: { school: 'Austin High', adviser: 'Ann', email: 'ann@a.example', roster: [{ cat: news, name: 'A1' }, { cat: news, name: 'A2' }] } });
   await api(B.pg, 'saveReg', { c: uil.id, reg: { school: 'Bowie High', adviser: 'Bob', email: 'bob@b.example', roster: [{ cat: news, name: 'B1' }, { cat: news, name: 'B2' }] } });
   const jp = [Y, Z, tw]; for (const pg of jp) await api(pg, 'judgeSignup', { c: uil.id, judge: { name: 'J', agree: true } });
